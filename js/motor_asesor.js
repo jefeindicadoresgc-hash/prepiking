@@ -1,7 +1,8 @@
 // #region 1. IMPORTACIONES Y CONEXIÓN FIREBASE
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-app.js";
 import { getDatabase, ref, onValue, update, get, set } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
-import { iniciarLepa, actualizarDatosLepa } from "./lepa.js";
+import { getFirestore, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore.js";
+import { iniciarLepa, actualizarDatosLepa, actualizarObjetivosLepa } from "./lepa.js";
 
 const app = initializeApp({
     apiKey: "AIzaSyA-x8ZZvJXAOK7Q18PVWPybmfPZ7xDBNHo",
@@ -10,6 +11,7 @@ const app = initializeApp({
     projectId: "tablero-pruebas"
 });
 const db = getDatabase(app);
+const dbFirestore = getFirestore(app);
 // #endregion
 
 // #region 2. CONFIGURACIÓN Y ESTADO GLOBAL
@@ -469,6 +471,15 @@ iniciarLepa(ASESOR);
 // #endregion
 
 // #region 6. LECTURA DE FIREBASE EN TIEMPO REAL
+let datosComisionesCache = {
+    caratula: {},
+    kpi_config: {},
+    kpi_data: {},
+    kpi_lineas_data: {},
+    servicios_data: {},
+    historial_auditorias: {}
+};
+
 onValue(ref(db, `${ASESOR.rutaDiccionario}/dict_piezas`), (snap) => {
     listaAprendizajePiezas = snap.val() || ["Frenos", "Llantas", "Batería"];
     document.getElementById("dictPiezas").innerHTML = listaAprendizajePiezas.map(p => `<option value="${p}">`).join("");
@@ -488,6 +499,23 @@ onValue(ref(db, "historial_completado"), (snapshot) => {
     datosHistorialCache = snapshot.val() || {};
     renderizarVentasPerdidas();
     actualizarDatosLepa(datosCitasCache, datosHistorialCache);
+});
+
+onSnapshot(collection(dbFirestore, "comisiones_app"), (snapshot) => {
+    const live = { caratula: {}, kpi_config: {}, kpi_data: {}, kpi_lineas_data: {}, servicios_data: {}, historial_auditorias: {} };
+    snapshot.forEach(doc => {
+        const d = doc.data()?.datos || {};
+        if (doc.id === "datos_caratula") live.caratula = d;
+        if (doc.id === "kpi_config") live.kpi_config = d;
+        if (doc.id === "kpi_data") live.kpi_data = d;
+        if (doc.id === "kpi_lineas_data") live.kpi_lineas_data = d;
+        if (doc.id === "servicios_data") live.servicios_data = d;
+        if (doc.id === "historial_auditorias") live.historial_auditorias = d;
+    });
+    datosComisionesCache = live;
+    renderizarObjetivosAsesor();
+}, (error) => {
+    console.error("Error leyendo comisiones_app:", error);
 });
 // #endregion
 
@@ -916,6 +944,232 @@ function renderizarVentasPerdidas() {
 }
 // #endregion
 
+// #endregion
+
+// #region 7.4 APARTADO DE OBJETIVOS, COMISIONES Y EFICIENCIA DEL ASESOR
+const fmtMxnAsesor = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 2 });
+
+function buscarClaveAsesor(objMapa) {
+    if (!objMapa) return null;
+    const idBuscado = String(ASESOR.id || "").toUpperCase();
+    return Object.keys(objMapa).find(k => k.toUpperCase().includes(idBuscado)) || null;
+}
+
+function esConceptoAceiteSintetico(texto = "") {
+    const t = String(texto).toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return t.includes("5W30") || t.includes("5W-30") || t.includes("SINTETICO");
+}
+
+function renderizarObjetivosAsesor() {
+    const cont = document.getElementById("vista-objetivo");
+    if (!cont) return;
+
+    const { caratula, kpi_config, kpi_data, kpi_lineas_data, servicios_data, historial_auditorias } = datosComisionesCache;
+    const claveAsesor = buscarClaveAsesor(caratula) || buscarClaveAsesor(kpi_data) || buscarClaveAsesor(servicios_data);
+
+    if (!claveAsesor) {
+        cont.innerHTML = `
+            <h3 style="margin-top:0;">Objetivo Mensual · ${ASESOR.nombreCorto}</h3>
+            <p style="color:var(--texto-secundario); margin-bottom:0;">Aún no hay datos sincronizados para ${ASESOR.nombreCorto} en este mes.</p>
+        `;
+        return;
+    }
+
+    const misCaratula = caratula[claveAsesor] || {};
+    const misKpis = kpi_data[claveAsesor] || {};
+    const misLineas = kpi_lineas_data[claveAsesor] || {};
+    const misServicios = servicios_data[claveAsesor] || {};
+    const miHistorial = historial_auditorias[claveAsesor] || {};
+
+    // Reparto de meta agencia: 60% Jared (mayor experiencia) / 40% Eugenia
+    const porcentajeMeta = String(ASESOR.id || "").toUpperCase() === "JARED" ? 0.60 : 0.40;
+    const etiquetaPorcentaje = Math.round(porcentajeMeta * 100) + "%";
+
+    // 1. Ventas, Objetivo y Faltante
+    const objetivo = parseFloat(misCaratula.objetivo) || 0;
+    const venta = parseFloat(misCaratula.venta) || 0;
+    const faltante = Math.max(0, objetivo - venta);
+    const alcance = objetivo > 0 ? (venta / objetivo) * 100 : 0;
+    const comisionSabana = parseFloat(misCaratula.comision) || 0;
+
+    // 2. Bonos Wurth, Kits y Aceite Sintético
+    let bonoWurth = 0;
+    let totalKits = 0;
+    let aceiteSintQty = 0;
+    let aceiteSintLineas = 0;
+
+    for (const [concepto, cantRaw] of Object.entries(misKpis)) {
+        const cant = parseFloat(cantRaw) || 0;
+        const cUpper = String(concepto).trim().toUpperCase();
+        if (cUpper.startsWith("KIT")) {
+            totalKits += cant;
+            bonoWurth += cUpper === "KIT ESTETICA EXTERIOR" ? (cant * 25) : (cant * 50);
+        }
+        if (esConceptoAceiteSintetico(cUpper)) {
+            aceiteSintQty += cant;
+        }
+    }
+
+    for (const [concepto, lineasRaw] of Object.entries(misLineas)) {
+        if (esConceptoAceiteSintetico(concepto)) {
+            aceiteSintLineas += parseInt(lineasRaw, 10) || 0;
+        }
+    }
+
+    const comisionTotal = comisionSabana + bonoWurth;
+
+    // 3. Servicios y Eficiencia
+    const categoriasServ = ["10", "20", "30", "40", "50", "60", "70", "80", "90", "100 o más"];
+    const totalServicios = categoriasServ.reduce((acc, cat) => acc + (parseInt(misServicios[cat], 10) || 0), 0);
+
+    const pctWurth = totalServicios > 0 ? (totalKits / totalServicios) * 100 : 0;
+    const promAceite = totalServicios > 0 ? (aceiteSintQty / totalServicios) : 0;
+    const pctPaqueteOro = totalServicios > 0 ? (aceiteSintLineas / totalServicios) * 100 : 0;
+
+    // 4. Filas de KPIs Refacciones (une kpi_config + misKpis para que no falte el aceite sintético)
+    const todosLosConceptos = Array.from(new Set([...Object.keys(kpi_config || {}), ...Object.keys(misKpis || {})]));
+
+    const filasKpis = todosLosConceptos.length > 0
+        ? todosLosConceptos.map((concepto) => {
+            const metaAgencia = parseFloat(kpi_config[concepto]) || 0;
+            const miMeta = metaAgencia > 0 ? Math.round(metaAgencia * porcentajeMeta) : 0;
+            const cant = parseFloat(misKpis[concepto]) || 0;
+            const faltanteItem = Math.max(0, miMeta - cant);
+            const cUpper = String(concepto).trim().toUpperCase();
+
+            let bonoItem = 0;
+            if (cUpper.startsWith("KIT")) {
+                bonoItem = cUpper === "KIT ESTETICA EXTERIOR" ? (cant * 25) : (cant * 50);
+            }
+
+            const esAceite = esConceptoAceiteSintetico(cUpper);
+            const colorFalt = miMeta === 0 ? "var(--texto-secundario)" : (faltanteItem === 0 ? "var(--color-ok)" : "var(--color-error)");
+            const textoFalt = miMeta === 0 ? "—" : (faltanteItem === 0 ? "✓ Cumplida" : faltanteItem);
+
+            return `
+                <tr ${esAceite ? 'style="background:#fff9eb;"' : ""}>
+                    <td style="text-align:left; font-weight:600;">${concepto}${esAceite ? ' <span style="font-size:0.7rem; color:#b7791f;">(Sintético)</span>' : ""}</td>
+                    <td><strong>${cant}</strong></td>
+                    <td style="font-weight:600;">${miMeta > 0 ? miMeta : "—"}</td>
+                    <td style="color:${colorFalt}; font-weight:700;">${textoFalt}</td>
+                    <td style="color:var(--color-ok); font-weight:600;">${bonoItem > 0 ? fmtMxnAsesor.format(bonoItem) : "—"}</td>
+                </tr>
+            `;
+        }).join("")
+        : `<tr><td colspan="5" style="text-align:center; color:var(--texto-secundario); padding:14px;">Sin KPIs configurados.</td></tr>`;
+
+    // 5. Filas de Servicios
+    const filasServ = categoriasServ.map(cat => {
+        const cant = parseInt(misServicios[cat], 10) || 0;
+        return `<tr><td style="text-align:left; font-weight:600;">Servicio ${cat}k</td><td><strong>${cant}</strong></td></tr>`;
+    }).join("");
+
+    const colorAlc = alcance >= 100 ? "var(--color-ok)" : (alcance >= 75 ? "#b7791f" : "var(--color-error)");
+    const anchoBarra = Math.min(100, Math.round(alcance));
+
+    cont.innerHTML = `
+        <div class="vp-dashboard">
+            <div class="vp-topbar">
+                <div>
+                    <strong style="font-size:0.95rem;">Mi Avance Mensual · ${ASESOR.nombreCorto}</strong>
+                    <div style="font-size:0.74rem; color:var(--texto-secundario);">
+                        Última actualización: ${miHistorial.fecha || "En vivo"} · Participación en meta agencia: <strong>${etiquetaPorcentaje}</strong>
+                    </div>
+                </div>
+                <span style="font-size:0.82rem; font-weight:700; color:${colorAlc};">Alcance: ${alcance.toFixed(1)}%</span>
+            </div>
+
+            <div class="vp-kpis-grid">
+                <div class="vp-kpi-card">
+                    <div class="vp-kpi-label">Venta Acumulada</div>
+                    <div class="vp-kpi-val">${fmtMxnAsesor.format(venta)}</div>
+                    <div class="vp-kpi-sub">Meta: <strong>${fmtMxnAsesor.format(objetivo)}</strong></div>
+                    <div class="vp-bar-track" style="margin-top:8px;">
+                        <div class="vp-bar-fill" style="width:${anchoBarra}%; background:${colorAlc};"></div>
+                    </div>
+                </div>
+
+                <div class="vp-kpi-card">
+                    <div class="vp-kpi-label">Faltante para Meta</div>
+                    <div class="vp-kpi-val" style="color:${faltante === 0 ? "var(--color-ok)" : "var(--color-error)"};">${fmtMxnAsesor.format(faltante)}</div>
+                    <div class="vp-kpi-sub">${faltante === 0 ? "¡Meta superada!" : "Por cubrir este mes"}</div>
+                </div>
+
+                <div class="vp-kpi-card">
+                    <div class="vp-kpi-label">Comisión Total Estimada</div>
+                    <div class="vp-kpi-val" style="color:var(--color-ok);">${fmtMxnAsesor.format(comisionTotal)}</div>
+                    <div class="vp-kpi-sub">Sábana: <strong>${fmtMxnAsesor.format(comisionSabana)}</strong> · Wurth: <strong>${fmtMxnAsesor.format(bonoWurth)}</strong></div>
+                </div>
+
+                <div class="vp-kpi-card">
+                    <div class="vp-kpi-label">Aceite Sintético (5W30)</div>
+                    <div class="vp-kpi-val" style="color:#b7791f;">${aceiteSintQty} <span style="font-size:0.82rem; font-weight:600; color:var(--texto-secundario);">uds/L</span></div>
+                    <div class="vp-kpi-sub">Órdenes: <strong>${aceiteSintLineas}</strong> · Paquete Oro: <strong>${pctPaqueteOro.toFixed(0)}%</strong></div>
+                </div>
+
+                <div class="vp-kpi-card">
+                    <div class="vp-kpi-label">Eficiencia Wurth</div>
+                    <div class="vp-kpi-val">${pctWurth.toFixed(0)}%</div>
+                    <div class="vp-kpi-sub">Kits: <strong>${totalKits}</strong> · Prom. 5W30: <strong>${promAceite.toFixed(2)}</strong>/ord</div>
+                </div>
+            </div>
+
+            <div class="vp-charts-grid">
+                <div class="vp-chart-box">
+                    <div class="vp-chart-title">Mis Kits y Refacciones (Mi Meta: ${etiquetaPorcentaje} de Agencia)</div>
+                    <div class="tabla-scroll">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="text-align:left;">Concepto</th>
+                                    <th>Mis Ventas</th>
+                                    <th>Mi Meta (${etiquetaPorcentaje})</th>
+                                    <th>Faltante</th>
+                                    <th>Bono Wurth</th>
+                                </tr>
+                            </thead>
+                            <tbody>${filasKpis}</tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="vp-chart-box">
+                    <div class="vp-chart-title">Servicios de Mantenimiento (${totalServicios} totales · ${aceiteSintLineas} con Sintético)</div>
+                    <div class="tabla-scroll">
+                        <table>
+                            <thead><tr><th style="text-align:left;">Kilometraje</th><th>Cantidad</th></tr></thead>
+                            <tbody>
+                                ${filasServ}
+                                <tr style="background:var(--fondo-suave); font-weight:700;">
+                                    <td style="text-align:left;">TOTAL SERVICIOS</td>
+                                    <td>${totalServicios}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+
+    // Enviar resumen en vivo a Lepa
+    actualizarObjetivosLepa({
+        objetivo,
+        venta,
+        faltante,
+        alcance,
+        comisionSabana,
+        bonoWurth,
+        comisionTotal,
+        totalKits,
+        totalServicios,
+        pctWurth,
+        pctPaqueteOro,
+        aceiteSintQty,
+        aceiteSintLineas,
+        fechaAct: miHistorial.fecha || "Reciente"
+    });
+}
 // #endregion
 
 // #region 8. EVENTOS E INTERACCIONES

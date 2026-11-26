@@ -216,14 +216,46 @@ const PLANTILLAS_WA = [
 // #endregion
 
 // #region 2. ESTADO INTERNO, EXPRESIONES SVG Y CLIMA/NOTICIAS DE COATZACOALCOS
+
+// #region 2.1 VARIABLES DE ESTADO Y UTILIDADES
 let cfgAsesor = { id: "JARED", nombreCorto: "Asesor", companero: "EUGENIA", nombreCompaneroCorto: "Compañero" };
 let cacheCitas = {};
 let cacheHistorial = {};
+let cacheObjetivo = null;
 let climaCoatza = { temp: null, viento: 0, texto: "Coatzacoalcos, Ver.", esCalor: false, esNorte: false };
 let noticiaCoatza = null;
 let alertaActualId = null;
 let timerCasual = null;
 
+function obtenerLeidosHoy() {
+    const hoyKey = `lepa_leidos_${new Date().toISOString().split("T")[0]}`;
+    try { return JSON.parse(localStorage.getItem(hoyKey) || "[]"); } catch { return []; }
+}
+
+function marcarLeidoHoy(id) {
+    if (!id) return;
+    const hoyKey = `lepa_leidos_${new Date().toISOString().split("T")[0]}`;
+    const lista = obtenerLeidosHoy();
+    if (!lista.includes(id)) {
+        lista.push(id);
+        localStorage.setItem(hoyKey, JSON.stringify(lista));
+    }
+}
+
+function estaEnSilencio() {
+    const hasta = parseInt(localStorage.getItem("lepa_silencio_hasta") || "0", 10);
+    return Date.now() < hasta;
+}
+
+function obtenerRangoTrivia(racha) {
+    if (racha >= 10) return "Maestro Hyundai";
+    if (racha >= 6) return "Asesor Pro";
+    if (racha >= 3) return "Técnico";
+    return "Aprendiz";
+}
+// #endregion
+
+// #region 2.2 EXPRESIONES SVG DE LEPA
 function generarSvgLepa(modo = "normal") {
     const colorBranquias = modo === "alerta" ? "#b83227" : "#d88c9a";
     let ojos = `<circle cx="21" cy="20" r="2.6" fill="#f5f3ec"/><circle cx="35" cy="20" r="2.6" fill="#f5f3ec"/>`;
@@ -263,7 +295,9 @@ function actualizarExpresionLepa(hayAlertas = false, esExito = false) {
     else if (climaCoatza.esCalor) modo = "calor";
     svgBox.innerHTML = generarSvgLepa(modo);
 }
+// #endregion
 
+// #region 2.3 CLIMA Y NOTICIAS DE COATZACOALCOS
 async function consultarClimaCoatza() {
     try {
         const res = await fetch("https://api.open-meteo.com/v1/forecast?latitude=18.1345&longitude=-94.4590&current_weather=true");
@@ -306,36 +340,13 @@ async function consultarNoticiaCoatza() {
         noticiaCoatza = null;
     }
 }
+// #endregion
 
-function obtenerLeidosHoy() {
-    const hoyKey = `lepa_leidos_${new Date().toISOString().split("T")[0]}`;
-    try { return JSON.parse(localStorage.getItem(hoyKey) || "[]"); } catch { return []; }
-}
-
-function marcarLeidoHoy(id) {
-    if (!id) return;
-    const hoyKey = `lepa_leidos_${new Date().toISOString().split("T")[0]}`;
-    const lista = obtenerLeidosHoy();
-    if (!lista.includes(id)) {
-        lista.push(id);
-        localStorage.setItem(hoyKey, JSON.stringify(lista));
-    }
-}
-
-function estaEnSilencio() {
-    const hasta = parseInt(localStorage.getItem("lepa_silencio_hasta") || "0", 10);
-    return Date.now() < hasta;
-}
-
-function obtenerRangoTrivia(racha) {
-    if (racha >= 10) return "Maestro Hyundai";
-    if (racha >= 6) return "Asesor Pro";
-    if (racha >= 3) return "Técnico";
-    return "Aprendiz";
-}
 // #endregion
 
 // #region 3. INTERFAZ INFERIOR IZQUIERDA (AVATAR + BURBUJA + PANEL CON 3 PESTAÑAS)
+
+// #region 3.1 CONSTRUCCIÓN DEL DOM Y EVENTOS
 function construirInterfazLepa() {
     if (document.getElementById("lepaDockInferior")) return;
 
@@ -411,7 +422,6 @@ function construirInterfazLepa() {
         </div>
     `);
 
-    // Eventos del panel
     document.getElementById("lepaAvatarBtn").addEventListener("click", () => {
         const panel = document.getElementById("lepaPanelInteractivo");
         panel.classList.toggle("oculto");
@@ -432,8 +442,14 @@ function construirInterfazLepa() {
     });
 
     document.getElementById("lepaBtnLeido").addEventListener("click", () => {
-        marcarLeidoHoy(alertaActualId);
+        if (alertaActualId === "aviso_objetivos_v1" && cfgAsesor.id) {
+            localStorage.setItem(`lepa_aviso_objetivos_v1_${cfgAsesor.id}`, "confirmado");
+        } else {
+            marcarLeidoHoy(alertaActualId);
+        }
         alertaActualId = null;
+        const btnLeido = document.getElementById("lepaBtnLeido");
+        if (btnLeido) btnLeido.innerText = "✓ Leído";
         document.getElementById("lepaBurbuja").classList.add("oculto");
         evaluarAlertasOperativas(false);
     });
@@ -441,13 +457,11 @@ function construirInterfazLepa() {
     document.getElementById("lepaOtroTip").addEventListener("click", () => mostrarMensajeCasual(true));
     document.getElementById("lepaOtraTrivia").addEventListener("click", () => cargarTriviaAleatoria());
 
-    // Calculadora IVA
     document.getElementById("lepaIvaInput").addEventListener("input", (e) => {
         const val = parseFloat(e.target.value) || 0;
         document.getElementById("lepaIvaTotal").innerText = "$" + (val * 1.16).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     });
 
-    // Copiar WhatsApp
     document.querySelectorAll(".lepa-wa-btn").forEach(btn => {
         btn.addEventListener("click", () => {
             const p = PLANTILLAS_WA[parseInt(btn.dataset.wa, 10)];
@@ -460,7 +474,6 @@ function construirInterfazLepa() {
         });
     });
 
-    // Modo Silencio 1 hr
     const btnSilencio = document.getElementById("lepaBtnSilencio");
     const actualizarBtnSilencio = () => {
         btnSilencio.innerText = estaEnSilencio() ? "🔔 Reactivar burbujas de Lepa" : "🔕 Silenciar burbujas (1 hr)";
@@ -478,7 +491,9 @@ function construirInterfazLepa() {
 
     cargarTriviaAleatoria();
 }
+// #endregion
 
+// #region 3.2 BURBUJAS Y MOTOR DE TRIVIAS
 function mostrarBurbuja(texto, idUnico = null, esUrgente = false) {
     if (!esUrgente && estaEnSilencio()) return;
     alertaActualId = idUnico;
@@ -526,7 +541,11 @@ function cargarTriviaAleatoria() {
 }
 // #endregion
 
+// #endregion
+
 // #region 4. MOTOR OPERATIVO (ASESORES VS CONTROL DE CITAS)
+
+// #region 4.1 CÁLCULO DE RESUMEN OPERATIVO
 function fechaAEntero(fechaStr) {
     const p = String(fechaStr || "").split("/");
     if (p.length !== 3) return 0;
@@ -578,7 +597,9 @@ function obtenerResumenOperativo() {
 
     return { esControlCitas, maxDateStr, mesActual, misHoy, asisHoy, compHoy, compAsis, retrasadas, sleepingSinBitacora, noShowIncompletos, noShowMes, pctNoShowMes, vpMes };
 }
+// #endregion
 
+// #region 4.2 EVALUACIÓN DE ALERTAS Y RENDERIZADO DEL PANEL
 function evaluarAlertasOperativas(mostrarBurbujaSiHay = true) {
     const res = obtenerResumenOperativo();
     if (!res) return;
@@ -661,6 +682,19 @@ function renderizarPanelLepa() {
             </div>
         `;
     } else {
+        const fmt = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 });
+        const bloqueObj = cacheObjetivo ? `
+            <div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--borde-suave);">
+                <strong style="font-size:0.72rem; text-transform:uppercase; color:var(--texto-secundario);">Tu Objetivo y Comisiones</strong>
+                <div style="font-size:0.78rem; margin-top:4px; line-height:1.45;">
+                    • Avance: <strong>${cacheObjetivo.alcance.toFixed(1)}%</strong> (${fmt.format(cacheObjetivo.venta)})<br>
+                    • Faltante: <strong style="color:${cacheObjetivo.faltante === 0 ? "var(--color-ok)" : "var(--color-error)"};">${fmt.format(cacheObjetivo.faltante)}</strong><br>
+                    • Comisión est.: <strong style="color:var(--color-ok);">${fmt.format(cacheObjetivo.comisionTotal)}</strong><br>
+                    • Eficiencia Wurth: <strong>${cacheObjetivo.pctWurth.toFixed(0)}%</strong> · Kits: <strong>${cacheObjetivo.totalKits}</strong>
+                </div>
+            </div>
+        ` : "";
+
         pulsoBox.innerHTML = `
             <strong style="font-size:0.72rem; text-transform:uppercase; color:var(--texto-secundario);">Pulso (${res.mesActual})</strong>
             <div style="font-size:0.78rem; margin-top:5px; line-height:1.45;">
@@ -668,6 +702,7 @@ function renderizarPanelLepa() {
                 • ${cfgAsesor.nombreCompaneroCorto} hoy: <strong>${res.compAsis} de ${res.compHoy.length}</strong> asistencias<br>
                 • Ventas perdidas mes: <strong>${res.vpMes}</strong>${res.vpMes === 0 ? " <em>(documenta rechazos)</em>" : ""}
             </div>
+            ${bloqueObj}
         `;
     }
 
@@ -683,13 +718,28 @@ function renderizarPanelLepa() {
 }
 // #endregion
 
+// #endregion
+
 // #region 5. MENSAJES ALEATORIOS (10 A 25 MIN) Y ARRANQUE EXPORTADO
+
+// #region 5.1 MENSAJES CASUALES CON OBJETIVOS EN VIVO
 function mostrarMensajeCasual(forzar = false) {
     const burbuja = document.getElementById("lepaBurbuja");
     if (!forzar && (estaEnSilencio() || (burbuja && !burbuja.classList.contains("oculto")))) return;
 
     const pool = [...FRASES_AMIGABLES, ...TIPS_MECANICA];
     if (climaCoatza.temp !== null) pool.push(climaCoatza.texto);
+
+    if (cacheObjetivo) {
+        const fmt = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 });
+        if (cacheObjetivo.faltante === 0) {
+            pool.push(`¡Felicidades, {nombre}! Ya superaste tu meta del mes (${cacheObjetivo.alcance.toFixed(1)}%). ¡A seguir sumando comisiones!`);
+        } else {
+            pool.push(`¡Ánimo, {nombre}! Vas al ${cacheObjetivo.alcance.toFixed(1)}% de tu meta; te faltan ${fmt.format(cacheObjetivo.faltante)} para cerrar al 100%.`);
+        }
+        pool.push(`Llevas ${fmt.format(cacheObjetivo.comisionTotal)} acumulados en comisiones (Sábana + Wurth) y ${cacheObjetivo.totalKits} kits vendidos.`);
+        pool.push(`Tu eficiencia Wurth va en ${cacheObjetivo.pctWurth.toFixed(0)}% y Paquete Oro en ${cacheObjetivo.pctPaqueteOro.toFixed(0)}%. ¡Tú puedes subirlo hoy!`);
+    }
 
     const elegido = pool[Math.floor(Math.random() * pool.length)].replace("{nombre}", cfgAsesor.nombreCorto);
     mostrarBurbuja(elegido, null, false);
@@ -703,7 +753,9 @@ function programarSiguienteMensajeCasual() {
         programarSiguienteMensajeCasual();
     }, minutosAleatorios * 60 * 1000);
 }
+// #endregion
 
+// #region 5.2 FUNCIONES EXPORTADAS
 export function iniciarLepa(configAsesor) {
     if (configAsesor) cfgAsesor = configAsesor;
     construirInterfazLepa();
@@ -720,4 +772,12 @@ export function actualizarDatosLepa(citas, historial) {
     const panel = document.getElementById("lepaPanelInteractivo");
     if (panel && !panel.classList.contains("oculto")) renderizarPanelLepa();
 }
+
+export function actualizarObjetivosLepa(resumenObjetivo) {
+    cacheObjetivo = resumenObjetivo;
+    const panel = document.getElementById("lepaPanelInteractivo");
+    if (panel && !panel.classList.contains("oculto")) renderizarPanelLepa();
+}
+// #endregion
+
 // #endregion
