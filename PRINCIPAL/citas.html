@@ -415,9 +415,12 @@
                         if (!dbA[f]) {
                             act[f] = nReg[f];
                         } else if (dbA[f].asistio === "No" || dbA[f].Fecha !== nReg[f].Fecha) {
+                            const asesorExcel = (nReg[f].Asesor && nReg[f].Asesor !== "Sin Asesor")
+                                ? nReg[f].Asesor
+                                : (dbA[f].Asesor || "Sin Asesor");
                             act[f] = {
                                 ...nReg[f],
-                                Asesor: (dbA[f].Asesor && dbA[f].Asesor !== "Sin Asesor") ? dbA[f].Asesor : nReg[f].Asesor,
+                                Asesor: asesorExcel,
                                 comentarios: dbA[f].comentarios || ""
                             };
                         }
@@ -444,6 +447,30 @@
         function fechaCorta(fechaStr) {
             const p = String(fechaStr || "").split("/");
             return p.length >= 2 ? `${p[0]}/${p[1]}` : fechaStr;
+        }
+
+        function construirSelectAsesor(cita) {
+            const ase = String(cita.Asesor || "Sin Asesor").toUpperCase();
+            const esGar = ase.includes("GARANT");
+            const esJared = ase.includes("JARED");
+            const esEugenia = ase.includes("EUGENIA");
+
+            let valActual = "";
+            if (esJared && !esGar) valActual = "01 ASE- LUIS JARED";
+            else if (esEugenia && !esGar) valActual = "02 ASE- EUGENIA NARCIA";
+            else if (esJared && esGar) valActual = "[GARANTÍA] 01 ASE- LUIS JARED";
+            else if (esEugenia && esGar) valActual = "[GARANTÍA] 02 ASE- EUGENIA NARCIA";
+
+            const extraOpt = !valActual ? `<option value="${cita.Asesor || "Sin Asesor"}" selected>${cita.Asesor || "Sin Asesor"}</option>` : "";
+            return `
+                <select class="sel-asesor-cita" data-folio="${cita.Folio}" style="max-width:130px; font-weight:600;">
+                    ${extraOpt}
+                    <option value="01 ASE- LUIS JARED" ${valActual === "01 ASE- LUIS JARED" ? "selected" : ""}>Luis Jared</option>
+                    <option value="02 ASE- EUGENIA NARCIA" ${valActual === "02 ASE- EUGENIA NARCIA" ? "selected" : ""}>Eugenia Narcia</option>
+                    <option value="[GARANTÍA] 01 ASE- LUIS JARED" ${valActual === "[GARANTÍA] 01 ASE- LUIS JARED" ? "selected" : ""}>Garantía Jared</option>
+                    <option value="[GARANTÍA] 02 ASE- EUGENIA NARCIA" ${valActual === "[GARANTÍA] 02 ASE- EUGENIA NARCIA" ? "selected" : ""}>Garantía Eugenia</option>
+                </select>
+            `;
         }
 
         function renderizarCitas(datos) {
@@ -489,16 +516,13 @@
             const arrSleeping = arrActive.filter(c => c.asistio !== "No" && c.Fecha !== maxDateStr).sort((a, b) => fechaAEntero(a.Fecha) - fechaAEntero(b.Fecha) || (a.Hora || "").localeCompare(b.Hora || ""));
             const arrNoShow = arrActive.filter(c => c.asistio === "No" && c.Fecha.endsWith(maxMonthYear)).sort((a, b) => fechaAEntero(b.Fecha) - fechaAEntero(a.Fecha));
 
-            const pintarFilaActiva = (cita, tbodyDestino, isRezago) => {
-                const ase = cita.Asesor || "Sin Asesor";
-                let nombreLimpio = ase.includes("-") ? ase.split("-")[1].trim().split(" ").slice(0, 2).join(" ") : ase;
-                if (ase.includes("GARANTÍA")) nombreLimpio = `GARANTÍA (${nombreLimpio})`;
+            const pintarFilaActiva = (cita, isRezago) => {
                 const clsAsistio = cita.asistio === "Sí" ? 'class="fila-asistio"' : (isRezago ? 'style="background:#faf8f2;"' : "");
-                tbodyDestino.insertAdjacentHTML("beforeend", `
+                return `
                     <tr ${clsAsistio}>
-                        <td><strong>${nombreLimpio}</strong></td>
+                        <td>${construirSelectAsesor(cita)}</td>
                         <td>${fechaCorta(cita.Fecha)}</td>
-                        <td><strong>${cita.Hora || ""}</strong></td>
+                        <td><input type="text" class="inp-hora-cita" data-folio="${cita.Folio}" data-prev="${cita.Hora || ""}" value="${cita.Hora || ""}" maxlength="5" placeholder="HH:MM" style="width:62px; text-align:center; font-weight:700;"></td>
                         <td>${cita.Folio}</td>
                         <td>${cita.Cliente || ""}</td>
                         <td><strong>${cita.Vehiculo || ""}</strong></td>
@@ -509,13 +533,13 @@
                         <td>${cita.calif || "Sin calif"}</td>
                         <td><input type="text" class="inp-comentario" data-folio="${cita.Folio}" value="${cita.comentarios || ""}" placeholder="Comentario..."></td>
                     </tr>
-                `);
+                `;
             };
 
-            arrPre.forEach(c => pintarFilaActiva(c, tbodyPre, false));
-            arrSleeping.forEach(c => pintarFilaActiva(c, tbodySleep, true));
+            tbodyPre.innerHTML = arrPre.map(c => pintarFilaActiva(c, false)).join("");
+            tbodySleep.innerHTML = arrSleeping.map(c => pintarFilaActiva(c, true)).join("");
 
-            arrNoShow.forEach(cita => {
+            tbodyNo.innerHTML = arrNoShow.map(cita => {
                 const ase = cita.Asesor || "Sin Asesor";
                 const nom = ase.includes("-") ? ase.split("-")[1].trim().split(" ").slice(0, 2).join(" ") : ase;
                 const opts = `<option value="">Selecciona...</option>` + listaMotivos.map(m => `<option value="${m}" ${cita.motivo === m ? "selected" : ""}>${m}</option>`).join("");
@@ -531,7 +555,7 @@
                 }
                 const faltaInfo = !cita.motivo || !cita.reagendo || (cita.reagendo === "Sí" && !cita.fechaReagendo);
                 const cls = faltaInfo ? 'class="row-warning"' : "";
-                tbodyNo.insertAdjacentHTML("beforeend", `
+                return `
                     <tr ${cls}>
                         <td><strong>${nom}</strong></td>
                         <td><strong>${fechaCorta(cita.Fecha)}</strong></td>
@@ -550,8 +574,8 @@
                         <td><input type="date" class="inp-fecha" data-folio="${cita.Folio}" value="${cita.fechaReagendo || ""}"></td>
                         <td style="color:var(--color-error); font-weight:600;">${fShowResumida}</td>
                     </tr>
-                `);
-            });
+                `;
+            }).join("");
 
             asignarEventos();
         }
@@ -559,6 +583,33 @@
 
         // #region 4.5 EVENTOS DE TABLA, REPORTAR FALLA Y MODAL ALTA RÁPIDA (SIN CITA / GARANTÍA)
         function asignarEventos() {
+            document.querySelectorAll(".sel-asesor-cita").forEach(el => {
+                el.addEventListener("change", (e) => {
+                    const folio = e.currentTarget.dataset.folio;
+                    const nuevoAsesor = e.currentTarget.value;
+                    update(ref(db, `citas_diarias/${folio}`), { Asesor: nuevoAsesor });
+                });
+            });
+
+            document.querySelectorAll(".inp-hora-cita").forEach(el => {
+                el.addEventListener("input", (e) => {
+                    let v = e.target.value.replace(/[^0-9]/g, "");
+                    if (v.length > 2) v = v.slice(0, 2) + ":" + v.slice(2);
+                    e.target.value = v.slice(0, 5);
+                });
+                el.addEventListener("change", (e) => {
+                    const target = e.currentTarget;
+                    const val = target.value.trim();
+                    if (!/^([01]\d|2[0-3]):([0-5]\d)$/.test(val)) {
+                        alert("Formato de hora inválido. Usa HH:MM (ej. 09:30).");
+                        target.value = target.dataset.prev || "";
+                        return;
+                    }
+                    target.dataset.prev = val;
+                    update(ref(db, `citas_diarias/${target.dataset.folio}`), { Hora: val });
+                });
+            });
+
             document.querySelectorAll(".inp-placas").forEach(el => el.addEventListener("change", (e) => update(ref(db, `citas_diarias/${e.currentTarget.dataset.folio}`), { Placas: e.currentTarget.value.toUpperCase() })));
             document.querySelectorAll(".inp-comentario").forEach(el => el.addEventListener("change", (e) => update(ref(db, `citas_diarias/${e.currentTarget.dataset.folio}`), { comentarios: e.currentTarget.value })));
             document.querySelectorAll(".sel-motivo").forEach(el => el.addEventListener("change", (e) => update(ref(db, `citas_diarias/${e.currentTarget.dataset.folio}`), { motivo: e.currentTarget.value })));
