@@ -1037,6 +1037,34 @@ td select {
     border-bottom: 1px solid var(--borde-suave);
 }
 
+.lepa-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    margin-top: 10px;
+    padding: 3px;
+    background: var(--fondo-pagina);
+    border: 1px solid var(--borde-suave);
+    border-radius: 999px;
+}
+
+.lepa-tab {
+    border: none;
+    background: transparent;
+    color: var(--texto-secundario);
+    border-radius: 999px;
+    padding: 5px 8px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.lepa-tab.activa {
+    background: var(--texto-principal);
+    color: #ffffff;
+}
+
 .lepa-bloque {
     margin-top: 10px;
     padding: 9px 10px;
@@ -1071,5 +1099,14 @@ td select {
     background: #fbeae8;
     border-color: var(--color-error);
     color: var(--color-error);
+}
+
+.riel-pista {
+    will-change: transform;
+}
+
+@keyframes mover-riel {
+    0% { transform: translate3d(0, 0, 0); }
+    100% { transform: translate3d(-50%, 0, 0); }
 }
 /* #endregion */

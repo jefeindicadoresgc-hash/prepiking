@@ -25,9 +25,14 @@ const ASESOR = window.CONFIG_ASESOR || {
 };
 
 let folioActivo = null;
+let vpKeyActiva = null;
 let noShowPendiente = null;
 let vistaActual = "prepiking";
 let vpMesSeleccionado = "";
+let grafMesSeleccionado = "";
+let chartAsesorPresupuestos = null;
+let chartAsesorEfectivas = null;
+let chartAsesorNoShow = null;
 let listaAprendizajePiezas = [];
 let datosCitasCache = {};
 let datosHistorialCache = {};
@@ -83,6 +88,13 @@ if (contenedorPrincipal) {
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
                         </span>
                         <span class="action-content" data-content="Objetivo"></span>
+                    </button>
+
+                    <button type="button" class="action" data-view="graficas">
+                        <span class="action-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+                        </span>
+                        <span class="action-content" data-content="Gráficas"></span>
                     </button>
 
                     <button type="button" class="action" data-view="tareas">
@@ -152,6 +164,7 @@ if (contenedorPrincipal) {
 
                 <div class="tira-kpis-der" id="panel-metricas">
                     <span class="kpi-cajita">Normales <strong id="m-normales">0</strong></span>
+                    <span class="kpi-cajita">Mant. <strong id="m-mant" style="color:#1d4ed8;">0</strong></span>
                     <span class="kpi-cajita">Garantías <strong id="m-garantias">0</strong></span>
                     <span class="kpi-cajita">Sin cita <strong id="m-sincita">0</strong></span>
                     <span class="kpi-cajita">Asistencias <strong id="m-asis" style="color:var(--color-ok);">0</strong></span>
@@ -166,12 +179,12 @@ if (contenedorPrincipal) {
                         <thead>
                             <tr>
                                 <th>Ref.</th><th>Fecha</th><th>Hora</th><th>Folio</th>
-                                <th>Cliente</th><th>Vehículo</th><th>Placas</th><th>Servicio</th>
+                                <th>Cliente</th><th>Vehículo</th><th>Placas</th><th>Servicio</th><th>Tipo</th>
                                 <th>Estatus</th><th>Asistencia</th><th>Calificación</th><th>Comentarios</th><th>Acción</th>
                             </tr>
                         </thead>
                         <tbody id="tbody-prepiking">
-                            <tr><td colspan="13" style="text-align:center; color:var(--texto-secundario); padding:20px;">Cargando citas de Prepiking...</td></tr>
+                            <tr><td colspan="14" style="text-align:center; color:var(--texto-secundario); padding:20px;">Cargando citas de Prepiking...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -184,7 +197,7 @@ if (contenedorPrincipal) {
                         <thead>
                             <tr>
                                 <th>Ref.</th><th>Fecha</th><th>Hora</th><th>Folio</th>
-                                <th>Cliente</th><th>Vehículo</th><th>Placas</th><th>Servicio</th>
+                                <th>Cliente</th><th>Vehículo</th><th>Placas</th><th>Servicio</th><th>Tipo</th>
                                 <th>Estatus</th><th>Asistencia</th><th>Calificación</th><th>Bitácora</th><th>Acción</th>
                             </tr>
                         </thead>
@@ -200,7 +213,7 @@ if (contenedorPrincipal) {
                         <thead>
                             <tr>
                                 <th>Ref.</th><th>Fecha</th><th>Hora</th><th>Folio</th>
-                                <th>Cliente</th><th>Vehículo</th><th>Placas</th><th>Servicio</th>
+                                <th>Cliente</th><th>Vehículo</th><th>Placas</th><th>Servicio</th><th>Tipo</th>
                                 <th>Estatus</th><th>Asistencia</th><th>Calificación</th><th>Comentarios</th>
                             </tr>
                         </thead>
@@ -224,11 +237,11 @@ if (contenedorPrincipal) {
                 </div>
             </section>
 
-            <!-- VENTAS PERDIDAS (DASHBOARD + TABLA) -->
+            <!-- VENTAS PERDIDAS (DASHBOARD + TABLA CRM) -->
             <section class="tarjeta-panel tabla-zoom oculto" id="vista-perdidas">
                 <div class="vp-dashboard" id="vpDashboard">
                     <div class="vp-topbar">
-                        <strong style="font-size:0.9rem;">Análisis de Ventas Perdidas</strong>
+                        <strong style="font-size:0.9rem;">Análisis y Seguimiento de Ventas Perdidas</strong>
                         <select id="vpMesSelect" class="vp-select-mes"></select>
                     </div>
                     <div class="vp-kpis-grid" id="vpKpisGrid"></div>
@@ -239,8 +252,8 @@ if (contenedorPrincipal) {
                     <table>
                         <thead>
                             <tr>
-                                <th>Fecha Cita</th><th>Folio</th><th>Cliente</th><th>Vehículo</th><th>Placas</th>
-                                <th>Refacciones / Trabajos Rechazados (Venta Perdida)</th>
+                                <th>Ref.</th><th>Fecha</th><th>Folio</th><th>Cliente</th><th>Vehículo</th><th>Placas</th>
+                                <th>Refacciones / Trabajos Rechazados</th><th>Seguimiento</th><th>Acción</th>
                             </tr>
                         </thead>
                         <tbody id="tbody-perdidas"></tbody>
@@ -254,6 +267,46 @@ if (contenedorPrincipal) {
                 <p style="color:var(--texto-secundario); margin-bottom:0;">
                     Espacio listo para mostrar las metas y avances de ${ASESOR.nombreCorto}.
                 </p>
+            </section>
+
+            <!-- GRÁFICAS (PRESUPUESTOS, CITAS EFECTIVAS Y NO SHOW DIARIOS) -->
+            <section class="tarjeta-panel oculto" id="vista-graficas">
+                <div class="vp-dashboard" style="margin-bottom:0;">
+                    <div class="vp-topbar">
+                        <strong style="font-size:0.95rem;">Mis Gráficas Diarias · ${ASESOR.nombreCorto}</strong>
+                        <select id="grafMesSelect" class="vp-select-mes"></select>
+                    </div>
+
+                    <div class="vp-chart-box" style="background:var(--fondo-tarjeta);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                            <div class="vp-chart-title" style="margin:0;">Presupuestos (Refacciones) vs. Ventas Perdidas Registradas</div>
+                            <span id="graf-presup-pill" style="font-size:0.74rem; font-weight:700; padding:4px 10px; border-radius:999px; background:var(--fondo-suave); color:var(--texto-principal);">Presupuestos: 0 · V. Perdidas: 0</span>
+                        </div>
+                        <div style="position:relative; height:240px; width:100%;">
+                            <canvas id="chartAsesorPresupuestos"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="vp-chart-box" style="background:var(--fondo-tarjeta);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                            <div class="vp-chart-title" style="margin:0;">Citas Efectivas Diarias</div>
+                            <span id="graf-efectivas-pill" style="font-size:0.74rem; font-weight:700; padding:4px 10px; border-radius:999px; background:var(--fondo-suave); color:var(--color-ok);">Total mes: 0 · Promedio: 0.0 / día</span>
+                        </div>
+                        <div style="position:relative; height:240px; width:100%;">
+                            <canvas id="chartAsesorEfectivas"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="vp-chart-box" style="background:var(--fondo-tarjeta);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                            <div class="vp-chart-title" style="margin:0;">No Show Diarios (A la par de Citas)</div>
+                            <span id="graf-noshow-pill" style="font-size:0.74rem; font-weight:700; padding:4px 10px; border-radius:999px; background:var(--fondo-suave); color:var(--color-error);">Total mes: 0 · Promedio: 0.0 / día</span>
+                        </div>
+                        <div style="position:relative; height:210px; width:100%;">
+                            <canvas id="chartAsesorNoShow"></canvas>
+                        </div>
+                    </div>
+                </div>
             </section>
 
             <!-- TAREAS -->
@@ -284,8 +337,6 @@ if (contenedorPrincipal) {
         </footer>
     `;
 }
-// #endregion
-
 // #endregion
 
 // #region 4. MODALES DEL SISTEMA
@@ -380,6 +431,35 @@ document.body.insertAdjacentHTML("beforeend", `
         </div>
     </div>
 
+    <div id="modalSeguimientoVP" class="fondo-modal">
+        <div class="caja-modal">
+            <h3 style="margin-top:0;">Seguimiento de Venta Perdida</h3>
+            <div id="vpResumenCliente" style="font-size:0.82rem; color:var(--texto-secundario); margin-bottom:10px;"></div>
+
+            <div id="vpHistorialNotas" style="background:var(--fondo-pagina); padding:10px; border-radius:10px; max-height:150px; overflow-y:auto; margin-bottom:12px; font-size:0.82rem;"></div>
+
+            <label class="portal-etiqueta" style="margin-top:0;">Estatus del Rescate</label>
+            <select id="vpEstatusSelect" class="portal-campo">
+                <option value="En seguimiento">En seguimiento (Cliente interesado / pendiente)</option>
+                <option value="Recuperada">Recuperada / Vendida</option>
+                <option value="Perdida definitiva">Perdida definitiva</option>
+            </select>
+
+            <div id="vpOrdenWrap" class="oculto">
+                <label class="portal-etiqueta">No. de Orden o Factura (Opcional)</label>
+                <input type="text" id="vpOrdenFactura" class="portal-campo" placeholder="Ej. N-18420">
+            </div>
+
+            <label class="portal-etiqueta">Nota del contacto (Hoy)</label>
+            <textarea id="vpNuevaNota" rows="2" placeholder="Ej. Se llamó al cliente, viene el viernes por balatas..." style="width:100%; padding:8px; border-radius:10px; border:1px solid var(--borde-suave); margin-bottom:14px;"></textarea>
+
+            <div style="display:flex; justify-content:flex-end; gap:10px;">
+                <button type="button" id="btnCancelVP" class="btn-pildora">Cerrar</button>
+                <button type="button" id="btnGuardarVP" class="btn-oscuro">Guardar Seguimiento</button>
+            </div>
+        </div>
+    </div>
+
     <datalist id="dictPiezas"></datalist>
 `);
 // #endregion
@@ -394,6 +474,7 @@ const titulosPorVista = {
     noshow: `No Show (Hoy) · ${ASESOR.nombreCorto}`,
     perdidas: `Ventas Perdidas · ${ASESOR.nombreCorto}`,
     objetivo: `Objetivo · ${ASESOR.nombreCorto}`,
+    graficas: `Gráficas · ${ASESOR.nombreCorto}`,
     tareas: `Tareas · ${ASESOR.nombreCorto}`
 };
 
@@ -414,6 +495,15 @@ function cambiarVista(vista) {
     document.querySelectorAll('[id^="vista-"]').forEach(sec => sec.classList.add("oculto"));
     document.getElementById(`vista-${vista}`)?.classList.remove("oculto");
     document.getElementById("tituloVista").innerText = titulosPorVista[vista] || ASESOR.nombreCorto;
+
+    // Lazy Render: solo dibuja lo pesado cuando el usuario entra a esa pestaña
+    if (vista === "graficas") {
+        setTimeout(() => renderizarGraficasAsesor(), 40);
+    } else if (vista === "perdidas") {
+        renderizarVentasPerdidas();
+    } else if (vista === "objetivo") {
+        renderizarObjetivosAsesor();
+    }
 
     actualizarKPIsPorVista();
 }
@@ -471,6 +561,7 @@ iniciarLepa(ASESOR);
 // #endregion
 
 // #region 6. LECTURA DE FIREBASE EN TIEMPO REAL
+const CACHE_CITAS_KEY = "hyundai_cache_citas_v1";
 let datosComisionesCache = {
     caratula: {},
     kpi_config: {},
@@ -480,48 +571,112 @@ let datosComisionesCache = {
     historial_auditorias: {}
 };
 
-onValue(ref(db, `${ASESOR.rutaDiccionario}/dict_piezas`), (snap) => {
-    listaAprendizajePiezas = snap.val() || ["Frenos", "Llantas", "Batería"];
-    document.getElementById("dictPiezas").innerHTML = listaAprendizajePiezas.map(p => `<option value="${p}">`).join("");
-});
+// 1. Pintado instantáneo desde caché local (evita los 3 segundos de espera inicial)
+try {
+    const cacheLocal = localStorage.getItem(CACHE_CITAS_KEY);
+    if (cacheLocal) {
+        datosCitasCache = JSON.parse(cacheLocal) || {};
+        if (Object.keys(datosCitasCache).length > 0) {
+            renderizarTablasAsesor();
+        }
+    }
+} catch { /* sin caché previa */ }
 
+// 2. Prioridad 1: citas_diarias en tiempo real
 onValue(ref(db, "citas_diarias"), (snapshot) => {
     datosCitasCache = snapshot.val() || {};
+    try { localStorage.setItem(CACHE_CITAS_KEY, JSON.stringify(datosCitasCache)); } catch { /* cuota llena */ }
     renderizarTablasAsesor();
+    if (vistaActual === "graficas") renderizarGraficasAsesor();
+    if (vistaActual === "perdidas") renderizarVentasPerdidas();
     actualizarDatosLepa(datosCitasCache, datosHistorialCache);
 }, (error) => {
     console.error("Error leyendo citas_diarias:", error);
     document.getElementById("tbody-prepiking").innerHTML =
-        `<tr><td colspan="13" style="text-align:center; color:#b83227; padding:18px;">Error al conectar con Firebase: ${error.message}</td></tr>`;
+        `<tr><td colspan="14" style="text-align:center; color:#b83227; padding:18px;">Error al conectar con Firebase: ${error.message}</td></tr>`;
 });
 
-onValue(ref(db, "historial_completado"), (snapshot) => {
-    datosHistorialCache = snapshot.val() || {};
-    renderizarVentasPerdidas();
-    actualizarDatosLepa(datosCitasCache, datosHistorialCache);
-});
-
-onSnapshot(collection(dbFirestore, "comisiones_app"), (snapshot) => {
-    const live = { caratula: {}, kpi_config: {}, kpi_data: {}, kpi_lineas_data: {}, servicios_data: {}, historial_auditorias: {} };
-    snapshot.forEach(doc => {
-        const d = doc.data()?.datos || {};
-        if (doc.id === "datos_caratula") live.caratula = d;
-        if (doc.id === "kpi_config") live.kpi_config = d;
-        if (doc.id === "kpi_data") live.kpi_data = d;
-        if (doc.id === "kpi_lineas_data") live.kpi_lineas_data = d;
-        if (doc.id === "servicios_data") live.servicios_data = d;
-        if (doc.id === "historial_auditorias") live.historial_auditorias = d;
+// 3. Prioridad 2 (diferida 1.5s para no competir con Prepiking al arrancar)
+setTimeout(() => {
+    onValue(ref(db, `${ASESOR.rutaDiccionario}/dict_piezas`), (snap) => {
+        listaAprendizajePiezas = snap.val() || ["Frenos", "Llantas", "Batería"];
+        document.getElementById("dictPiezas").innerHTML = listaAprendizajePiezas.map(p => `<option value="${p}">`).join("");
     });
-    datosComisionesCache = live;
-    renderizarObjetivosAsesor();
-}, (error) => {
-    console.error("Error leyendo comisiones_app:", error);
-});
+
+    onValue(ref(db, "historial_completado"), (snapshot) => {
+        datosHistorialCache = snapshot.val() || {};
+        if (vistaActual === "perdidas") renderizarVentasPerdidas();
+        if (vistaActual === "graficas") renderizarGraficasAsesor();
+        actualizarDatosLepa(datosCitasCache, datosHistorialCache);
+    });
+
+    onSnapshot(collection(dbFirestore, "comisiones_app"), (snapshot) => {
+        const live = { caratula: {}, kpi_config: {}, kpi_data: {}, kpi_lineas_data: {}, servicios_data: {}, historial_auditorias: {} };
+        snapshot.forEach(doc => {
+            const d = doc.data()?.datos || {};
+            if (doc.id === "datos_caratula") live.caratula = d;
+            if (doc.id === "kpi_config") live.kpi_config = d;
+            if (doc.id === "kpi_data") live.kpi_data = d;
+            if (doc.id === "kpi_lineas_data") live.kpi_lineas_data = d;
+            if (doc.id === "servicios_data") live.servicios_data = d;
+            if (doc.id === "historial_auditorias") live.historial_auditorias = d;
+        });
+        datosComisionesCache = live;
+        renderizarObjetivosAsesor();
+    }, (error) => {
+        console.error("Error leyendo comisiones_app:", error);
+    });
+}, 1500);
 // #endregion
 
 // #region 7. MOTOR DE RENDERIZADO
 
-// #region 7.1 UTILIDADES Y KPIS DINÁMICOS
+// #region 7.1 UTILIDADES, DETECTOR DE SERVICIO Y KPIS DINÁMICOS
+const OPCIONES_TIPO_SERVICIO = [
+    "Mant. 10k", "Mant. 20k", "Mant. 30k", "Mant. 40k", "Mant. 50k",
+    "Mant. 60k", "Mant. 70k", "Mant. 80k", "Mant. 90k", "Mant. 100k+",
+    "Mant. Otro", "Reparación", "Diagnóstico"
+];
+
+function detectarTipoServicio(cita) {
+    if (!cita) return "";
+    if (cita.tipo_servicio) return cita.tipo_servicio;
+
+    const ase = String(cita.Asesor || "").toUpperCase();
+    const tipoIng = String(cita.tipo_ingreso || "").toUpperCase();
+    if (ase.includes("GARANT") || tipoIng.includes("GARANT")) return "Reparación";
+
+    const txt = String(cita.Servicio || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+    // Detectar kilometraje de mantenimiento (ej. 10,000 / 20000 / 80,000 / 110,000)
+    const matchKm = txt.match(/\b(\d{2,3})[,.]?000\b/);
+    if (matchKm) {
+        const km = parseInt(matchKm[1], 10);
+        if (km >= 100) return "Mant. 100k+";
+        if (km >= 10 && km <= 90 && km % 10 === 0) return `Mant. ${km}k`;
+        return "Mant. Otro";
+    }
+
+    if (txt.includes("MANTENIMIENTO")) return "Mant. Otro";
+    if (txt.includes("DIAGNOSTICO")) return "Diagnóstico";
+    if (txt.includes("REPARACION") || txt.includes("INSTALACION") || txt.includes("INSTALAR")) return "Reparación";
+
+    return "";
+}
+
+function construirSelectTipo(cita) {
+    const actual = detectarTipoServicio(cita);
+    const esMant = actual.startsWith("Mant.");
+    const colorEstilo = esMant
+        ? "color:#1d4ed8; font-weight:700;"
+        : (actual === "Reparación" ? "color:#b7791f; font-weight:600;" : "color:var(--texto-principal);");
+
+    const opts = `<option value="">Sin definir...</option>` +
+        OPCIONES_TIPO_SERVICIO.map(op => `<option value="${op}" ${actual === op ? "selected" : ""}>${op}</option>`).join("");
+
+    return `<select class="sel-tipo-servicio" data-folio="${cita.Folio}" style="max-width:112px; ${colorEstilo}">${opts}</select>`;
+}
+
 function fechaAEntero(fechaStr) {
     if (!fechaStr || typeof fechaStr !== "string") return 0;
     const p = fechaStr.split("/");
@@ -551,16 +706,20 @@ function actualizarKPIsPorVista() {
     const idObjetivo = vistaActual === "companero" ? ASESOR.companero : ASESOR.id;
     const citasHoy = datosFull.filter(c => c.Asesor && c.Asesor.toUpperCase().includes(idObjetivo) && c.Fecha === maxDateStr);
 
-    let gHoy = 0, scHoy = 0, normHoy = 0, asisHoy = 0, noHoy = 0;
+    let gHoy = 0, scHoy = 0, normHoy = 0, mantHoy = 0, asisHoy = 0, noHoy = 0;
     citasHoy.forEach(c => {
         if ((c.Asesor || "").includes("GARANTÍA")) gHoy++;
         else if (c.tipo_ingreso === "Sin Cita") scHoy++;
         else normHoy++;
+
+        if (detectarTipoServicio(c).startsWith("Mant.")) mantHoy++;
         if (c.asistio === "Sí") asisHoy++;
         if (c.asistio === "No") noHoy++;
     });
 
     document.getElementById("m-normales").innerText = normHoy;
+    const elMant = document.getElementById("m-mant");
+    if (elMant) elMant.innerText = mantHoy;
     document.getElementById("m-garantias").innerText = gHoy;
     document.getElementById("m-sincita").innerText = scHoy;
     document.getElementById("m-asis").innerText = asisHoy;
@@ -575,14 +734,12 @@ function renderizarTablasAsesor() {
     const tbodyComp = document.getElementById("tbody-companero");
     const tbodyNoShow = document.getElementById("tbody-noshow");
 
-    tbodyPrepiking.innerHTML = "";
-    tbodySleep.innerHTML = "";
-    tbodyComp.innerHTML = "";
-    tbodyNoShow.innerHTML = "";
-
     const datosFull = Object.values(datosCitasCache).filter(c => c && c.Fecha);
     if (datosFull.length === 0) {
-        tbodyPrepiking.innerHTML = `<tr><td colspan="13" style="text-align:center; color:var(--texto-secundario); padding:20px;">No hay citas registradas en la base de datos.</td></tr>`;
+        tbodyPrepiking.innerHTML = `<tr><td colspan="14" style="text-align:center; color:var(--texto-secundario); padding:20px;">No hay citas registradas en la base de datos.</td></tr>`;
+        tbodySleep.innerHTML = "";
+        tbodyComp.innerHTML = "";
+        tbodyNoShow.innerHTML = "";
         return;
     }
 
@@ -591,7 +748,6 @@ function renderizarTablasAsesor() {
         .sort((a, b) => b.v - a.v)[0].o;
 
     actualizarKPIsPorVista();
-    renderizarVentasPerdidas();
 
     const citasActivas = datosFull.filter(c => !c.oculto && c.asistio !== "No");
     const misCitasActivas = citasActivas.filter(c => c.Asesor && c.Asesor.toUpperCase().includes(ASESOR.id));
@@ -623,13 +779,12 @@ function renderizarTablasAsesor() {
         </button>
     `;
 
-    if (arrPrepiking.length === 0) {
-        tbodyPrepiking.innerHTML = `<tr><td colspan="13" style="text-align:center; color:var(--texto-secundario); padding:20px;">Sin citas activas para ${ASESOR.nombreCorto}.</td></tr>`;
-    } else {
-        arrPrepiking.forEach(cita => {
+    tbodyPrepiking.innerHTML = arrPrepiking.length === 0
+        ? `<tr><td colspan="14" style="text-align:center; color:var(--texto-secundario); padding:20px;">Sin citas activas para ${ASESOR.nombreCorto}.</td></tr>`
+        : arrPrepiking.map(cita => {
             const btnCotiza = `<button type="button" class="btn-refacciones" title="Ver Presupuesto" onclick="window.abrirPresupuesto('${cita.VIN || "S/V"}', this)">${svgIconoRefacciones}</button>`;
             const clsAsistio = cita.asistio === "Sí" ? 'class="fila-asistio"' : "";
-            tbodyPrepiking.insertAdjacentHTML("beforeend", `
+            return `
                 <tr ${clsAsistio}>
                     <td style="text-align:center;">${btnCotiza}</td>
                     <td>${fechaCorta(cita.Fecha)}</td>
@@ -639,6 +794,7 @@ function renderizarTablasAsesor() {
                     <td><strong>${cita.Vehiculo || ""}</strong></td>
                     <td><input type="text" class="inp-placas" data-folio="${cita.Folio}" value="${cita.Placas || ""}" style="width:86px; text-align:center;"></td>
                     <td>${cita.Servicio || ""}</td>
+                    <td>${construirSelectTipo(cita)}</td>
                     <td style="text-align:center; color:var(--texto-secundario);">${cita.estatus || "—"}</td>
                     <td>
                         <select class="sel-asistencia" data-folio="${cita.Folio}" data-cliente="${cita.Cliente || ""}" data-prev="${cita.asistio || ""}" data-hora="${cita.Hora || ""}">
@@ -659,15 +815,14 @@ function renderizarTablasAsesor() {
                     <td><textarea rows="1" class="inp-comentario textarea-comentario" data-folio="${cita.Folio}" placeholder="Escribe aquí...">${cita.comentarios || ""}</textarea></td>
                     <td>${btnEntregarHTML(cita.Folio)}</td>
                 </tr>
-            `);
-        });
-    }
+            `;
+        }).join("");
 
-    arrSleep.forEach(cita => {
+    tbodySleep.innerHTML = arrSleep.map(cita => {
         const sinSegReciente = !cita.ultimo_seguimiento_ts || (Date.now() - cita.ultimo_seguimiento_ts) > 86400000;
         const btnCotiza = `<button type="button" class="btn-refacciones" title="Ver Presupuesto" onclick="window.abrirPresupuesto('${cita.VIN || "S/V"}', this)">${svgIconoRefacciones}</button>`;
         const clsAsistio = cita.asistio === "Sí" ? 'class="fila-asistio"' : 'style="background:#faf8f2;"';
-        tbodySleep.insertAdjacentHTML("beforeend", `
+        return `
             <tr ${clsAsistio}>
                 <td style="text-align:center;">${btnCotiza}</td>
                 <td>${fechaCorta(cita.Fecha)}</td>
@@ -677,6 +832,7 @@ function renderizarTablasAsesor() {
                 <td><strong>${cita.Vehiculo || ""}</strong></td>
                 <td><input type="text" class="inp-placas" data-folio="${cita.Folio}" value="${cita.Placas || ""}" style="width:86px; text-align:center;"></td>
                 <td>${cita.Servicio || ""}</td>
+                <td>${construirSelectTipo(cita)}</td>
                 <td style="text-align:center; color:var(--texto-secundario);">${cita.estatus || "—"}</td>
                 <td>
                     <select class="sel-asistencia" data-folio="${cita.Folio}" data-cliente="${cita.Cliente || ""}" data-prev="${cita.asistio || ""}" data-hora="${cita.Hora || ""}">
@@ -697,13 +853,14 @@ function renderizarTablasAsesor() {
                 <td><button type="button" class="btn-pildora btn-seguimiento" data-folio="${cita.Folio}" style="padding:5px 12px; font-size:0.76rem; ${sinSegReciente ? "border-color:#b83227; color:#b83227; font-weight:700;" : ""}">Bitácora</button></td>
                 <td>${btnEntregarHTML(cita.Folio)}</td>
             </tr>
-        `);
-    });
+        `;
+    }).join("");
 
-    citasCompanero.forEach(cita => {
+    tbodyComp.innerHTML = citasCompanero.map(cita => {
         const btnCotiza = `<button type="button" class="btn-refacciones" title="Ver Presupuesto" onclick="window.abrirPresupuesto('${cita.VIN || "S/V"}', this)">${svgIconoRefacciones}</button>`;
         const clsAsistio = cita.asistio === "Sí" ? 'class="fila-asistio"' : "";
-        tbodyComp.insertAdjacentHTML("beforeend", `
+        const tipoDet = detectarTipoServicio(cita) || "—";
+        return `
             <tr ${clsAsistio}>
                 <td style="text-align:center;">${btnCotiza}</td>
                 <td>${fechaCorta(cita.Fecha)}</td>
@@ -713,40 +870,37 @@ function renderizarTablasAsesor() {
                 <td><strong>${cita.Vehiculo || ""}</strong></td>
                 <td><strong>${cita.Placas || "S/P"}</strong></td>
                 <td>${cita.Servicio || ""}</td>
+                <td><strong>${tipoDet}</strong></td>
                 <td style="text-align:center; color:var(--texto-secundario);">${cita.estatus || "—"}</td>
                 <td>${cita.asistio || "Pendiente"}</td>
                 <td>${cita.calif ? cita.calif.toUpperCase() : "Sin calificar"}</td>
                 <td>${cita.comentarios || "-"}</td>
             </tr>
-        `);
-    });
+        `;
+    }).join("");
 
-    if (misNoShowHoy.length === 0) {
-        tbodyNoShow.innerHTML = `<tr><td colspan="9" style="text-align:center; color:var(--texto-secundario); padding:20px;">Sin No Show registrados hoy (${fechaCorta(maxDateStr)}).</td></tr>`;
-    } else {
-        misNoShowHoy.forEach(cita => {
-            tbodyNoShow.insertAdjacentHTML("beforeend", `
-                <tr>
-                    <td>${fechaCorta(cita.Fecha)}</td>
-                    <td><strong>${cita.Hora || ""}</strong></td>
-                    <td>${cita.Folio}</td>
-                    <td>${cita.Cliente || ""}</td>
-                    <td><strong>${cita.Vehiculo || ""}</strong></td>
-                    <td><strong>${cita.Placas || "S/P"}</strong></td>
-                    <td>${cita.Servicio || ""}</td>
-                    <td style="color:var(--color-error); font-weight:600;">${cita.fechaHoraNoShow || "Registrado"}</td>
-                    <td><button type="button" class="btn-pildora btn-regresar-noshow" data-folio="${cita.Folio}" style="padding:5px 12px; font-size:0.76rem;">↩ Regresar a Prepiking</button></td>
-                </tr>
-            `);
-        });
-    }
+    tbodyNoShow.innerHTML = misNoShowHoy.length === 0
+        ? `<tr><td colspan="9" style="text-align:center; color:var(--texto-secundario); padding:20px;">Sin No Show registrados hoy (${fechaCorta(maxDateStr)}).</td></tr>`
+        : misNoShowHoy.map(cita => `
+            <tr>
+                <td>${fechaCorta(cita.Fecha)}</td>
+                <td><strong>${cita.Hora || ""}</strong></td>
+                <td>${cita.Folio}</td>
+                <td>${cita.Cliente || ""}</td>
+                <td><strong>${cita.Vehiculo || ""}</strong></td>
+                <td><strong>${cita.Placas || "S/P"}</strong></td>
+                <td>${cita.Servicio || ""}</td>
+                <td style="color:var(--color-error); font-weight:600;">${cita.fechaHoraNoShow || "Registrado"}</td>
+                <td><button type="button" class="btn-pildora btn-regresar-noshow" data-folio="${cita.Folio}" style="padding:5px 12px; font-size:0.76rem;">↩ Regresar a Prepiking</button></td>
+            </tr>
+        `).join("");
 
     document.querySelectorAll(".textarea-comentario").forEach(autoAjustarTextarea);
     asignarEventosTabla();
 }
 // #endregion
 
-// #region 7.3 DASHBOARD Y NORMALIZADOR DE VENTAS PERDIDAS
+// #region 7.3 DASHBOARD Y NORMALIZADOR DE VENTAS PERDIDAS (MINI CRM)
 function normalizarMotivoVP(texto = "") {
     const t = texto.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     if (t.includes("NO HAY") || t.includes("NO HABIA") || t.includes("REFACCION") || t.includes("EXISTENCIA") || t.includes("BACKORDER")) {
@@ -818,7 +972,8 @@ function renderizarVentasPerdidas() {
     if (!tbodyVentas || !selectMes) return;
     tbodyVentas.innerHTML = "";
 
-    const todas = Object.values(datosHistorialCache)
+    const todas = Object.entries(datosHistorialCache)
+        .map(([key, c]) => ({ ...c, _idKey: key }))
         .filter(c => c && c.Fecha && c.Asesor && c.Asesor.toUpperCase().includes(ASESOR.id) && Array.isArray(c.venta_perdida_array) && c.venta_perdida_array.length > 0)
         .sort((a, b) => (b.timestampEntrega || 0) - (a.timestampEntrega || 0));
 
@@ -845,12 +1000,18 @@ function renderizarVentasPerdidas() {
     const totalRecibidos = recibidosMes.length;
     const pctPerdidaVsRecibidos = totalRecibidos > 0 ? ((filtradas.length / totalRecibidos) * 100).toFixed(1) : "0.0";
 
-    let totalPiezas = 0, porFaltaRefaccion = 0, porCliente = 0;
+    let totalPiezas = 0, porFaltaRefaccion = 0, porCliente = 0, recuperadas = 0, contactadas = 0;
     const conteoPiezas = {}, conteoMotivos = {}, conteoModelos = {}, conteoSinStock = {};
 
     filtradas.forEach(cita => {
         const modelo = normalizarModeloVP(cita.Vehiculo);
         conteoModelos[modelo] = (conteoModelos[modelo] || 0) + 1;
+
+        const seg = cita.seguimiento_vp;
+        if (seg && seg.estatus) {
+            contactadas++;
+            if (seg.estatus === "Recuperada") recuperadas++;
+        }
 
         cita.venta_perdida_array.forEach(r => {
             totalPiezas++;
@@ -870,7 +1031,7 @@ function renderizarVentasPerdidas() {
     });
 
     const pctRef = totalPiezas > 0 ? Math.round((porFaltaRefaccion / totalPiezas) * 100) : 0;
-    const pctCli = totalPiezas > 0 ? Math.round((porCliente / totalPiezas) * 100) : 0;
+    const pctRecup = filtradas.length > 0 ? Math.round((recuperadas / filtradas.length) * 100) : 0;
     const topPieza = Object.entries(conteoPiezas).sort((a, b) => b[1] - a[1])[0]?.[0] || "—";
     const topModelo = Object.entries(conteoModelos).sort((a, b) => b[1] - a[1])[0]?.[0] || "—";
 
@@ -881,19 +1042,14 @@ function renderizarVentasPerdidas() {
             <div class="vp-kpi-sub">Con venta perdida: <strong>${filtradas.length} (${pctPerdidaVsRecibidos}%)</strong></div>
         </div>
         <div class="vp-kpi-card">
-            <div class="vp-kpi-label">Órdenes con rechazo</div>
-            <div class="vp-kpi-val">${filtradas.length}</div>
-            <div class="vp-kpi-sub">${totalPiezas} piezas rechazadas</div>
+            <div class="vp-kpi-label">Tasa de Recuperación</div>
+            <div class="vp-kpi-val" style="color:var(--color-ok);">${pctRecup}%</div>
+            <div class="vp-kpi-sub">${recuperadas} recuperadas · ${contactadas}/${filtradas.length} contactadas</div>
         </div>
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Falta en Refacciones</div>
             <div class="vp-kpi-val" style="color:var(--color-error);">${pctRef}%</div>
             <div class="vp-kpi-sub">${porFaltaRefaccion} de ${totalPiezas} piezas</div>
-        </div>
-        <div class="vp-kpi-card">
-            <div class="vp-kpi-label">Decisión del Cliente</div>
-            <div class="vp-kpi-val">${pctCli}%</div>
-            <div class="vp-kpi-sub">${porCliente} de ${totalPiezas} piezas</div>
         </div>
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Pieza más perdida</div>
@@ -922,28 +1078,52 @@ function renderizarVentasPerdidas() {
     `;
 
     if (filtradas.length === 0) {
-        tbodyVentas.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--texto-secundario); padding:20px;">Sin ventas perdidas en este periodo.</td></tr>`;
+        tbodyVentas.innerHTML = `<tr><td colspan="9" style="text-align:center; color:var(--texto-secundario); padding:20px;">Sin ventas perdidas en este periodo.</td></tr>`;
         return;
     }
 
+    const ahora = Date.now();
     filtradas.forEach(cita => {
+        const btnCotiza = `<button type="button" class="btn-refacciones" title="Ver Presupuesto" onclick="window.abrirPresupuesto('${cita.VIN || "S/V"}', this)">${svgIconoRefacciones}</button>`;
         const htmlRechazos = cita.venta_perdida_array
             .map(r => `• <strong style="color:#b83227;">${r.pieza}</strong> <em>(${r.motivo})</em>`)
             .join("<br>");
+
+        const seg = cita.seguimiento_vp || null;
+        const diasTrans = cita.timestampEntrega ? Math.max(0, Math.floor((ahora - cita.timestampEntrega) / 86400000)) : 0;
+
+        let badgeSeg = "";
+        if (!seg || !seg.estatus) {
+            const colorDias = diasTrans >= 7 ? "var(--color-error)" : (diasTrans >= 3 ? "#b7791f" : "var(--texto-secundario)");
+            badgeSeg = `<span style="color:${colorDias}; font-weight:700;">Sin contacto</span><br><span style="font-size:0.72rem; color:${colorDias};">Lleva ${diasTrans} día(s)</span>`;
+        } else {
+            const colorEst = seg.estatus === "Recuperada" ? "var(--color-ok)" : (seg.estatus === "Perdida definitiva" ? "var(--color-error)" : "#1d4ed8");
+            const extraOrden = seg.ordenFactura ? ` · Ord: ${seg.ordenFactura}` : "";
+            const diasTxt = seg.diasPrimerContacto !== undefined ? `Contactado a los ${seg.diasPrimerContacto} d` : "Contactado";
+            badgeSeg = `<strong style="color:${colorEst};">${seg.estatus}</strong>${extraOrden}<br><span style="font-size:0.72rem; color:var(--texto-secundario);">${diasTxt}</span>`;
+        }
+
         tbodyVentas.insertAdjacentHTML("beforeend", `
             <tr>
+                <td style="text-align:center;">${btnCotiza}</td>
                 <td><strong>${fechaCorta(cita.Fecha)}</strong></td>
                 <td><strong>${cita.Folio}</strong></td>
                 <td>${cita.Cliente || ""}</td>
                 <td>${cita.Vehiculo || ""}</td>
                 <td><strong>${cita.Placas || ""}</strong></td>
                 <td>${htmlRechazos}</td>
+                <td>${badgeSeg}</td>
+                <td>
+                    <button type="button" class="btn-pildora btn-seg-vp" data-key="${cita._idKey}" style="padding:5px 11px; font-size:0.74rem;">Seguimiento</button>
+                </td>
             </tr>
         `);
     });
-}
-// #endregion
 
+    document.querySelectorAll(".btn-seg-vp").forEach(btn => {
+        btn.addEventListener("click", (e) => abrirModalSeguimientoVP(e.currentTarget.dataset.key));
+    });
+}
 // #endregion
 
 // #region 7.4 APARTADO DE OBJETIVOS, COMISIONES Y EFICIENCIA DEL ASESOR
@@ -1172,6 +1352,309 @@ function renderizarObjetivosAsesor() {
 }
 // #endregion
 
+// #region 7.5 GRÁFICAS DEL ASESOR (PRESUPUESTOS, CITAS EFECTIVAS Y NO SHOW DIARIOS)
+async function renderizarGraficasAsesor() {
+    const canvasPre = document.getElementById("chartAsesorPresupuestos");
+    const canvasEf = document.getElementById("chartAsesorEfectivas");
+    const canvasNs = document.getElementById("chartAsesorNoShow");
+    const selectMes = document.getElementById("grafMesSelect");
+    if (!canvasPre || !canvasEf || !canvasNs || !selectMes || typeof Chart === "undefined") return;
+
+    if (!selectMes.dataset.bound) {
+        selectMes.dataset.bound = "1";
+        selectMes.addEventListener("change", (e) => {
+            grafMesSeleccionado = e.target.value;
+            renderizarGraficasAsesor();
+        });
+    }
+
+    const misCitas = Object.values(datosCitasCache).filter(c =>
+        c && c.Fecha && c.Asesor && c.Asesor.toUpperCase().includes(ASESOR.id)
+    );
+
+    const mesesSet = new Set(
+        misCitas.map(c => {
+            const p = String(c.Fecha).split("/");
+            return p.length === 3 ? `${p[1].trim().padStart(2, "0")}/${p[2].trim()}` : "";
+        }).filter(Boolean)
+    );
+
+    const mesesOrdenados = [...mesesSet].sort((a, b) => {
+        const [ma, ya] = a.split("/").map(Number);
+        const [mb, yb] = b.split("/").map(Number);
+        return (yb * 100 + mb) - (ya * 100 + ma);
+    });
+
+    if (!grafMesSeleccionado && mesesOrdenados.length > 0) {
+        grafMesSeleccionado = mesesOrdenados[0];
+    }
+
+    selectMes.innerHTML = mesesOrdenados.length > 0
+        ? mesesOrdenados.map(m => `<option value="${m}" ${grafMesSeleccionado === m ? "selected" : ""}>Mes ${m}</option>`).join("")
+        : `<option value="">Sin registros</option>`;
+
+    // Consultar cotizaciones de Refacciones en caché para cruzar por VIN
+    const cotizacionesRef = typeof window.obtenerCotizacionesRefacciones === "function"
+        ? await window.obtenerCotizacionesRefacciones()
+        : [];
+    const vinsConPresupuesto = new Set(
+        cotizacionesRef.map(q => String(q.vin || "").trim().toUpperCase()).filter(v => v && v !== "S/V")
+    );
+
+    const efectivasPorDia = {};
+    const noShowPorDia = {};
+    const presupuestosPorDia = {};
+    const vpPorDia = {};
+    const diasActivos = new Set();
+
+    misCitas.forEach(c => {
+        const p = String(c.Fecha).split("/");
+        if (p.length !== 3) return;
+        const d = p[0].trim().padStart(2, "0");
+        const mY = `${p[1].trim().padStart(2, "0")}/${p[2].trim()}`;
+        if (grafMesSeleccionado && mY !== grafMesSeleccionado) return;
+
+        diasActivos.add(d);
+        const asis = String(c.asistio || "").toLowerCase().trim();
+        if (asis === "sí" || asis === "si") {
+            efectivasPorDia[d] = (efectivasPorDia[d] || 0) + 1;
+        } else if (asis === "no") {
+            noShowPorDia[d] = (noShowPorDia[d] || 0) + 1;
+        }
+
+        const vinLimpio = String(c.VIN || "").trim().toUpperCase();
+        if (vinLimpio && vinLimpio !== "S/V" && vinsConPresupuesto.has(vinLimpio)) {
+            presupuestosPorDia[d] = (presupuestosPorDia[d] || 0) + 1;
+        }
+    });
+
+    // Contar Ventas Perdidas registradas por día
+    Object.values(datosHistorialCache).forEach(c => {
+        if (!c || !c.Fecha || !c.Asesor || !c.Asesor.toUpperCase().includes(ASESOR.id)) return;
+        if (!Array.isArray(c.venta_perdida_array) || c.venta_perdida_array.length === 0) return;
+        const p = String(c.Fecha).split("/");
+        if (p.length !== 3) return;
+        const d = p[0].trim().padStart(2, "0");
+        const mY = `${p[1].trim().padStart(2, "0")}/${p[2].trim()}`;
+        if (grafMesSeleccionado && mY !== grafMesSeleccionado) return;
+
+        diasActivos.add(d);
+        vpPorDia[d] = (vpPorDia[d] || 0) + 1;
+    });
+
+    const diasOrd = [...diasActivos].sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+    const hayDatos = diasOrd.length > 0;
+    const labels = hayDatos ? diasOrd.map(d => `Día ${parseInt(d, 10)}`) : ["Sin citas"];
+    const dataPresup = hayDatos ? diasOrd.map(d => presupuestosPorDia[d] || 0) : [0];
+    const dataVP = hayDatos ? diasOrd.map(d => vpPorDia[d] || 0) : [0];
+    const dataEf = hayDatos ? diasOrd.map(d => efectivasPorDia[d] || 0) : [0];
+    const dataNs = hayDatos ? diasOrd.map(d => noShowPorDia[d] || 0) : [0];
+
+    const sumPresup = dataPresup.reduce((a, b) => a + b, 0);
+    const sumVP = dataVP.reduce((a, b) => a + b, 0);
+    const sumEf = dataEf.reduce((a, b) => a + b, 0);
+    const promEf = hayDatos ? (sumEf / dataEf.length) : 0;
+    const sumNs = dataNs.reduce((a, b) => a + b, 0);
+    const promNs = hayDatos ? (sumNs / dataNs.length) : 0;
+
+    const pillPre = document.getElementById("graf-presup-pill");
+    if (pillPre) pillPre.innerText = `Presupuestos Ref.: ${sumPresup} · Ventas Perdidas Reg.: ${sumVP}`;
+
+    const pillEf = document.getElementById("graf-efectivas-pill");
+    if (pillEf) pillEf.innerText = `Total mes: ${sumEf} · Promedio: ${promEf.toFixed(1)} / día`;
+
+    const pillNs = document.getElementById("graf-noshow-pill");
+    if (pillNs) {
+        pillNs.innerText = `Total mes: ${sumNs} · Promedio: ${promNs.toFixed(1)} / día`;
+        pillNs.style.color = sumNs > 0 ? "var(--color-error)" : "var(--color-ok)";
+    }
+
+    const crearPluginEtiquetas = (coloresPorDataset) => ({
+        id: "etiquetasPuntosAsesor",
+        afterDatasetsDraw(chart) {
+            if (!hayDatos) return;
+            const { ctx } = chart;
+            ctx.save();
+            ctx.font = "700 11px 'DM Sans', sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "bottom";
+
+            chart.data.datasets.forEach((ds, dsIdx) => {
+                const meta = chart.getDatasetMeta(dsIdx);
+                if (meta.hidden) return;
+                ctx.fillStyle = Array.isArray(coloresPorDataset) ? coloresPorDataset[dsIdx] : coloresPorDataset;
+                meta.data.forEach((punto, i) => {
+                    const val = ds.data[i];
+                    if (val === undefined || val === null) return;
+                    ctx.fillText(String(val), punto.x, punto.y - 6);
+                });
+            });
+            ctx.restore();
+        }
+    });
+
+    const pluginPromedioEf = {
+        id: "lineaPromedioEfectivas",
+        afterDatasetsDraw(chart) {
+            if (!hayDatos) return;
+            const { ctx, chartArea: { left, right }, scales: { y } } = chart;
+            const yPos = y.getPixelForValue(promEf);
+            ctx.save();
+            ctx.beginPath();
+            ctx.lineWidth = 1.8;
+            ctx.strokeStyle = "#256d47";
+            ctx.moveTo(left, yPos);
+            ctx.lineTo(right, yPos);
+            ctx.stroke();
+
+            ctx.fillStyle = "#256d47";
+            ctx.font = "700 11px 'DM Sans', sans-serif";
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
+            ctx.fillText(`X̄ = ${promEf.toFixed(1)}`, right + 8, yPos);
+            ctx.restore();
+        }
+    };
+
+    // 1. Gráfica Presupuestos vs. Ventas Perdidas
+    if (chartAsesorPresupuestos) chartAsesorPresupuestos.destroy();
+    chartAsesorPresupuestos = new Chart(canvasPre.getContext("2d"), {
+        type: "bar",
+        data: {
+            labels,
+            datasets: [
+                {
+                    label: "Presupuestos (Refacciones)",
+                    data: dataPresup,
+                    backgroundColor: "rgba(24, 24, 24, 0.78)",
+                    borderRadius: 6,
+                    maxBarThickness: 22
+                },
+                {
+                    label: "Ventas Perdidas Registradas",
+                    data: dataVP,
+                    backgroundColor: "rgba(184, 50, 39, 0.82)",
+                    borderRadius: 6,
+                    maxBarThickness: 22
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: { padding: { right: 75, top: 20 } },
+            plugins: {
+                legend: { position: "top", align: "end", labels: { boxWidth: 10, usePointStyle: true, pointStyle: "circle", font: { size: 11 } } },
+                tooltip: { backgroundColor: "#181818", padding: 10, cornerRadius: 8 }
+            },
+            scales: {
+                x: { grid: { display: false }, ticks: { color: "#5c5950", font: { size: 11, weight: "600" } } },
+                y: {
+                    beginAtZero: true,
+                    suggestedMax: Math.max(...dataPresup, ...dataVP, 4) + 2,
+                    grid: { color: "#ece8dc" },
+                    ticks: { stepSize: 1, precision: 0, color: "#5c5950", font: { size: 11 } }
+                }
+            }
+        },
+        plugins: [crearPluginEtiquetas(["#181818", "#b83227"])]
+    });
+
+    // 2. Gráfica Citas Efectivas Diarias
+    if (chartAsesorEfectivas) chartAsesorEfectivas.destroy();
+    chartAsesorEfectivas = new Chart(canvasEf.getContext("2d"), {
+        type: "line",
+        data: {
+            labels,
+            datasets: [{
+                label: "Citas Efectivas",
+                data: dataEf,
+                borderColor: "#1d4ed8",
+                backgroundColor: "#1d4ed8",
+                borderWidth: 2,
+                tension: 0,
+                pointBackgroundColor: "#1d4ed8",
+                pointBorderColor: "#ffffff",
+                pointBorderWidth: 1.5,
+                pointRadius: 4,
+                pointHoverRadius: 6
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: { padding: { right: 75, top: 22 } },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    backgroundColor: "#181818",
+                    padding: 10,
+                    cornerRadius: 8,
+                    callbacks: { label: (ctx) => ` Citas efectivas: ${ctx.parsed.y || 0}` }
+                }
+            },
+            scales: {
+                x: { grid: { display: false }, ticks: { color: "#5c5950", font: { size: 11, weight: "600" } } },
+                y: {
+                    beginAtZero: true,
+                    suggestedMax: Math.max(...dataEf, 6) + 2,
+                    grid: { color: "#ece8dc" },
+                    ticks: { stepSize: 1, precision: 0, color: "#5c5950", font: { size: 11 } }
+                }
+            }
+        },
+        plugins: [pluginPromedioEf, crearPluginEtiquetas("#181818")]
+    });
+
+    // 3. Gráfica No Show Diarios
+    if (chartAsesorNoShow) chartAsesorNoShow.destroy();
+    chartAsesorNoShow = new Chart(canvasNs.getContext("2d"), {
+        type: "line",
+        data: {
+            labels,
+            datasets: [{
+                label: "No Show",
+                data: dataNs,
+                borderColor: "#b83227",
+                backgroundColor: "rgba(184, 50, 39, 0.08)",
+                fill: true,
+                borderWidth: 2,
+                tension: 0,
+                pointBackgroundColor: "#b83227",
+                pointBorderColor: "#ffffff",
+                pointBorderWidth: 1.5,
+                pointRadius: 4,
+                pointHoverRadius: 6
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: { padding: { right: 75, top: 22 } },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    backgroundColor: "#181818",
+                    padding: 10,
+                    cornerRadius: 8,
+                    callbacks: { label: (ctx) => ` No Show: ${ctx.parsed.y || 0}` }
+                }
+            },
+            scales: {
+                x: { grid: { display: false }, ticks: { color: "#5c5950", font: { size: 11, weight: "600" } } },
+                y: {
+                    beginAtZero: true,
+                    suggestedMax: Math.max(...dataNs, 3) + 1,
+                    grid: { color: "#ece8dc" },
+                    ticks: { stepSize: 1, precision: 0, color: "#5c5950", font: { size: 11 } }
+                }
+            }
+        },
+        plugins: [crearPluginEtiquetas("#b83227")]
+    });
+}
+// #endregion
+
 // #region 8. EVENTOS E INTERACCIONES
 
 // #region 8.1 EVENTOS DE TABLA
@@ -1184,6 +1667,12 @@ function asignarEventosTabla() {
     document.querySelectorAll(".inp-placas").forEach(el => {
         el.addEventListener("change", (e) => {
             update(ref(db, `citas_diarias/${e.currentTarget.dataset.folio}`), { Placas: e.currentTarget.value.toUpperCase() });
+        });
+    });
+
+    document.querySelectorAll(".sel-tipo-servicio").forEach(el => {
+        el.addEventListener("change", (e) => {
+            update(ref(db, `citas_diarias/${e.currentTarget.dataset.folio}`), { tipo_servicio: e.currentTarget.value });
         });
     });
 
@@ -1275,7 +1764,7 @@ function asignarEventosTabla() {
 }
 // #endregion
 
-// #region 8.2 MODALES (NO SHOW, REPORTAR FALLA, BITÁCORA Y ENTREGA)
+// #region 8.2 MODALES (NO SHOW, REPORTAR FALLA, BITÁCORA, ENTREGA Y SEGUIMIENTO VP)
 document.getElementById("btnConfirmNoShowOk").addEventListener("click", () => {
     if (!noShowPendiente) return;
     const { folio } = noShowPendiente;
@@ -1424,10 +1913,11 @@ document.getElementById("btnConfirmEntregar").addEventListener("click", () => {
         get(ref(db, `citas_diarias/${folioActivo}`)).then(snap => {
             const data = snap.val();
             if (!data) return;
+            data.tipo_servicio = data.tipo_servicio || detectarTipoServicio(data);
             data.timestampEntrega = Date.now();
             data.venta_perdida_array = arrRechazos;
             set(ref(db, `historial_completado/${folioActivo}_${data.timestampEntrega}`), data).then(() => {
-                update(ref(db, `citas_diarias/${folioActivo}`), { oculto: true });
+                update(ref(db, `citas_diarias/${folioActivo}`), { oculto: true, tipo_servicio: data.tipo_servicio });
                 if (nuevasPiezas.length > 0) set(ref(db, `${ASESOR.rutaDiccionario}/dict_piezas`), [...listaAprendizajePiezas, ...nuevasPiezas]);
                 folioActivo = null;
                 document.getElementById("modalEntregar").style.display = "none";
@@ -1439,6 +1929,78 @@ document.getElementById("btnConfirmEntregar").addEventListener("click", () => {
 document.getElementById("btnCancelEntregar").addEventListener("click", () => {
     document.getElementById("modalEntregar").style.display = "none";
     folioActivo = null;
+});
+
+function abrirModalSeguimientoVP(idKey) {
+    vpKeyActiva = idKey;
+    const cita = datosHistorialCache[idKey];
+    if (!cita) return;
+
+    const seg = cita.seguimiento_vp || {};
+    document.getElementById("vpResumenCliente").innerHTML =
+        `<strong>${cita.Cliente || ""}</strong> · Folio ${cita.Folio} · ${cita.Vehiculo || ""} (${cita.Placas || "S/P"})`;
+
+    const cajon = document.getElementById("vpHistorialNotas");
+    if (seg.bitacora) {
+        const logs = Object.values(seg.bitacora).sort((a, b) => b.ts - a.ts);
+        cajon.innerHTML = logs.map(lg =>
+            `<div style="border-bottom:1px solid var(--borde-suave); padding:5px 0;"><strong>${lg.fechaStr}</strong> (${lg.estatus})<div>${lg.nota}</div></div>`
+        ).join("");
+    } else {
+        cajon.innerHTML = "<em style='color:var(--texto-secundario);'>Sin contactos registrados aún.</em>";
+    }
+
+    const sel = document.getElementById("vpEstatusSelect");
+    sel.value = seg.estatus || "En seguimiento";
+    document.getElementById("vpOrdenFactura").value = seg.ordenFactura || "";
+    document.getElementById("vpOrdenWrap").classList.toggle("oculto", sel.value !== "Recuperada");
+    document.getElementById("vpNuevaNota").value = "";
+    document.getElementById("modalSeguimientoVP").style.display = "flex";
+}
+
+document.getElementById("vpEstatusSelect").addEventListener("change", (e) => {
+    document.getElementById("vpOrdenWrap").classList.toggle("oculto", e.target.value !== "Recuperada");
+});
+
+document.getElementById("btnCancelVP").addEventListener("click", () => {
+    document.getElementById("modalSeguimientoVP").style.display = "none";
+    vpKeyActiva = null;
+});
+
+document.getElementById("btnGuardarVP").addEventListener("click", () => {
+    if (!vpKeyActiva) return;
+    const cita = datosHistorialCache[vpKeyActiva];
+    if (!cita) return;
+
+    const estatus = document.getElementById("vpEstatusSelect").value;
+    const ordenFactura = document.getElementById("vpOrdenFactura").value.trim().toUpperCase();
+    const nota = document.getElementById("vpNuevaNota").value.trim();
+    if (!nota) return alert("Escribe una breve nota del seguimiento antes de guardar.");
+
+    const ts = Date.now();
+    const segPrevio = cita.seguimiento_vp || {};
+    const diasPrimerContacto = segPrevio.diasPrimerContacto !== undefined
+        ? segPrevio.diasPrimerContacto
+        : (cita.timestampEntrega ? Math.max(0, Math.floor((ts - cita.timestampEntrega) / 86400000)) : 0);
+
+    const actualizacion = {
+        estatus,
+        ordenFactura: estatus === "Recuperada" ? ordenFactura : "",
+        diasPrimerContacto,
+        ultimoContactoTs: ts
+    };
+
+    update(ref(db, `historial_completado/${vpKeyActiva}/seguimiento_vp`), actualizacion).then(() => {
+        update(ref(db, `historial_completado/${vpKeyActiva}/seguimiento_vp/bitacora/${ts}`), {
+            ts,
+            fechaStr: new Date().toLocaleString("es-MX"),
+            estatus,
+            nota
+        }).then(() => {
+            document.getElementById("modalSeguimientoVP").style.display = "none";
+            vpKeyActiva = null;
+        });
+    });
 });
 // #endregion
 

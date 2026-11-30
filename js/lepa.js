@@ -601,6 +601,21 @@ function obtenerResumenOperativo() {
 
 // #region 4.2 EVALUACIÓN DE ALERTAS Y RENDERIZADO DEL PANEL
 function evaluarAlertasOperativas(mostrarBurbujaSiHay = true) {
+    // Aviso único de estreno del apartado de Objetivos (solo Jared y Eugenia)
+    const avisoObjKey = `lepa_aviso_objetivos_v1_${cfgAsesor.id}`;
+    const faltaConfirmarObj = Boolean(cfgAsesor.id) && !localStorage.getItem(avisoObjKey);
+
+    if (mostrarBurbujaSiHay && faltaConfirmarObj) {
+        const btnLeido = document.getElementById("lepaBtnLeido");
+        if (btnLeido) btnLeido.innerText = "✓ Enterado";
+        mostrarBurbuja(
+            `<strong>¡Novedad, ${cfgAsesor.nombreCorto}!</strong> Ya tienes disponible el apartado de <strong>Objetivo</strong> en tu menú lateral para consultar tu avance, faltante, comisiones y eficiencia en vivo.`,
+            "aviso_objetivos_v1",
+            true
+        );
+        return;
+    }
+
     const res = obtenerResumenOperativo();
     if (!res) return;
 
