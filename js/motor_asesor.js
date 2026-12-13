@@ -2,7 +2,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-app.js";
 import { getDatabase, ref, onValue, update, get, set } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
 import { getFirestore, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore.js";
-import { iniciarLepa, actualizarDatosLepa, actualizarObjetivosLepa } from "./lepa.js";
+import { iniciarLepa, actualizarDatosLepa, actualizarObjetivosLepa, notificarCotizacionesLepa, mostrarAlertaSolicitudLepa } from "./lepa.js";
 
 const app = initializeApp({
     apiKey: "AIzaSyA-x8ZZvJXAOK7Q18PVWPybmfPZ7xDBNHo",
@@ -36,6 +36,8 @@ let chartAsesorNoShow = null;
 let listaAprendizajePiezas = [];
 let datosCitasCache = {};
 let datosHistorialCache = {};
+let notasAsesorCache = {};
+let folioSolicitudActiva = null;
 
 const frasesExperiencia = [
     "Cada entrega a tiempo construye confianza duradera.",
@@ -158,7 +160,7 @@ if (contenedorPrincipal) {
                 </div>
 
                 <div class="encabezado-centrado">
-                    <h1 class="titulo-seccion" id="tituloVista">Prepiking · ${ASESOR.nombreCorto}</h1>
+                    <h1 class="titulo-seccion titulo-asesor-click" id="tituloVista" title="Clic para ir a tus notas y solicitudes">Prepiking · ${ASESOR.nombreCorto}</h1>
                     <div class="subtitulo-centrado" id="relojEnVivo">Cargando hora...</div>
                 </div>
 
@@ -187,6 +189,34 @@ if (contenedorPrincipal) {
                             <tr><td colspan="14" style="text-align:center; color:var(--texto-secundario); padding:20px;">Cargando citas de Prepiking...</td></tr>
                         </tbody>
                     </table>
+                </div>
+
+                <!-- APARTADO DE NOTAS Y SOLICITUDES DEL ASESOR -->
+                <div class="notas-asesor-panel" id="panelNotasAsesor">
+                    <div class="notas-asesor-head">
+                        <div>
+                            <strong class="notas-asesor-titulo">📝 Notas y Solicitudes · ${ASESOR.nombreCorto}</strong>
+                            <span class="notas-asesor-sub">Apunta pendientes o dale clic al nombre de un cliente en la tabla para anexar una solicitud que Lepa te recordará antes de entregar.</span>
+                        </div>
+                        <span class="notas-contador-pill" id="notasContador">0 pendientes</span>
+                    </div>
+
+                    <form class="notas-form" id="formNotaAsesor" autocomplete="off">
+                        <select id="notaTipoSelect" class="notas-select">
+                            <option value="Nota">Nota</option>
+                            <option value="Cotizar">Cotizar</option>
+                            <option value="Resolver">Resolver</option>
+                            <option value="Avisar cliente">Avisar cliente</option>
+                            <option value="Garantía">Garantía</option>
+                        </select>
+                        <select id="notaFolioSelect" class="notas-select notas-select-folio">
+                            <option value="">General (sin folio)</option>
+                        </select>
+                        <input type="text" id="notaTextoInput" class="notas-input" placeholder="Ej. Cotizar balatas delanteras, resolver ruido en freno...">
+                        <button type="submit" class="btn-oscuro notas-btn-add">+ Anotar</button>
+                    </form>
+
+                    <div class="notas-lista" id="listaNotasAsesor"></div>
                 </div>
             </section>
 
@@ -460,6 +490,33 @@ document.body.insertAdjacentHTML("beforeend", `
         </div>
     </div>
 
+    <div id="modalSolicitudOrden" class="fondo-modal">
+        <div class="caja-modal" style="max-width:460px;">
+            <h3 style="margin-top:0;">📌 Solicitud / Nota para esta orden</h3>
+            <div id="solResumenOrden" style="font-size:0.82rem; color:var(--texto-secundario); margin-bottom:10px;"></div>
+
+            <label class="portal-etiqueta" style="margin-top:0;">Tipo de solicitud</label>
+            <div class="sol-chips-tipo" id="solChipsTipo">
+                <button type="button" class="sol-chip activo" data-tipo="Cotizar">Cotizar</button>
+                <button type="button" class="sol-chip" data-tipo="Resolver">Resolver</button>
+                <button type="button" class="sol-chip" data-tipo="Avisar cliente">Avisar cliente</button>
+                <button type="button" class="sol-chip" data-tipo="Garantía">Garantía</button>
+                <button type="button" class="sol-chip" data-tipo="Pendiente">Pendiente</button>
+            </div>
+
+            <label class="portal-etiqueta">¿Qué hay que revisar o hacer antes de entregar?</label>
+            <textarea id="solTextoInput" rows="3" placeholder="Ej. Cotizar balatas delanteras y confirmar si autoriza antes de entregar..." style="width:100%; padding:10px; border-radius:12px; border:1px solid var(--borde-suave); background:var(--fondo-pagina); margin-bottom:14px;"></textarea>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                <button type="button" id="btnQuitarSol" class="btn-pildora oculto" style="color:var(--color-error); border-color:var(--color-error);">✓ Marcar resuelta</button>
+                <div style="display:flex; gap:8px; margin-left:auto;">
+                    <button type="button" id="btnCancelSol" class="btn-pildora">Cancelar</button>
+                    <button type="button" id="btnGuardarSol" class="btn-oscuro">Guardar Solicitud</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <datalist id="dictPiezas"></datalist>
 `);
 // #endregion
@@ -556,6 +613,16 @@ document.getElementById("railTrack").innerHTML =
     [...frasesExperiencia, ...frasesExperiencia].map(f => `<span>✦ ${f}</span>`).join("");
 
 iniciarLepa(ASESOR);
+
+// Re-pintar tablas y avisar a Lepa en cuanto lleguen o cambien cotizaciones de Refacciones
+if (typeof window.suscribirCotizacionesRefacciones === "function") {
+    window.suscribirCotizacionesRefacciones(() => {
+        if (Object.keys(datosCitasCache).length > 0) renderizarTablasAsesor();
+        if (vistaActual === "perdidas") renderizarVentasPerdidas();
+        if (vistaActual === "graficas") renderizarGraficasAsesor();
+        notificarCotizacionesLepa();
+    });
+}
 // #endregion
 
 // #endregion
@@ -601,6 +668,11 @@ setTimeout(() => {
     onValue(ref(db, `${ASESOR.rutaDiccionario}/dict_piezas`), (snap) => {
         listaAprendizajePiezas = snap.val() || ["Frenos", "Llantas", "Batería"];
         document.getElementById("dictPiezas").innerHTML = listaAprendizajePiezas.map(p => `<option value="${p}">`).join("");
+    });
+
+    onValue(ref(db, `notas_asesor/${ASESOR.id}`), (snap) => {
+        notasAsesorCache = snap.val() || {};
+        renderizarNotasAsesor();
     });
 
     onValue(ref(db, "historial_completado"), (snapshot) => {
@@ -688,6 +760,45 @@ function fechaCorta(fechaStr) {
     if (!fechaStr || typeof fechaStr !== "string") return "";
     const p = fechaStr.split("/");
     return p.length >= 2 ? `${p[0]}/${p[1]}` : fechaStr;
+}
+
+function obtenerFechaLocalISO() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+}
+
+function escaparHtmlAsesor(str) {
+    return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+function renderBotonRefacciones(vin, fechaCita = "", modo = "dia") {
+    const vinLimpio = String(vin || "").trim().toUpperCase();
+    if (!vinLimpio || vinLimpio === "S/V" || vinLimpio === "N/A" || vinLimpio === "-") return "";
+    if (typeof window.tieneCotizacionVin !== "function" || !window.tieneCotizacionVin(vinLimpio, fechaCita, modo)) return "";
+    const vinSeguro = vinLimpio.replace(/[^A-Z0-9-]/g, "");
+    return `<button type="button" class="btn-refacciones" title="Ver Presupuesto de Refacciones (del día)" onclick="window.abrirPresupuesto('${vinSeguro}', this)">${svgIconoRefacciones}</button>`;
+}
+
+function renderCeldaClienteConSolicitud(cita) {
+    const sol = cita.solicitud_asesor;
+    const activa = sol && !sol.revisada && sol.texto;
+    const badge = activa
+        ? `<div class="badge-solicitud-fila" title="${escaparHtmlAsesor(sol.texto)}">📌 ${escaparHtmlAsesor(sol.tipo || "Solicitud")}: ${escaparHtmlAsesor(sol.texto)}</div>`
+        : "";
+    return `
+        <button type="button" class="btn-nombre-solicitud" data-folio="${escaparHtmlAsesor(cita.Folio)}" title="Clic para anexar o ver solicitud / nota de esta orden">
+            ${escaparHtmlAsesor(cita.Cliente || "Sin nombre")}
+        </button>
+        ${badge}
+    `;
 }
 
 function autoAjustarTextarea(el) {
@@ -782,7 +893,7 @@ function renderizarTablasAsesor() {
     tbodyPrepiking.innerHTML = arrPrepiking.length === 0
         ? `<tr><td colspan="14" style="text-align:center; color:var(--texto-secundario); padding:20px;">Sin citas activas para ${ASESOR.nombreCorto}.</td></tr>`
         : arrPrepiking.map(cita => {
-            const btnCotiza = `<button type="button" class="btn-refacciones" title="Ver Presupuesto" onclick="window.abrirPresupuesto('${cita.VIN || "S/V"}', this)">${svgIconoRefacciones}</button>`;
+            const btnCotiza = renderBotonRefacciones(cita.VIN, cita.Fecha, "dia");
             const clsAsistio = cita.asistio === "Sí" ? 'class="fila-asistio"' : "";
             return `
                 <tr ${clsAsistio}>
@@ -790,7 +901,7 @@ function renderizarTablasAsesor() {
                     <td>${fechaCorta(cita.Fecha)}</td>
                     <td><strong>${cita.Hora || ""}</strong></td>
                     <td>${cita.Folio}</td>
-                    <td>${cita.Cliente || ""}</td>
+                    <td>${renderCeldaClienteConSolicitud(cita)}</td>
                     <td><strong>${cita.Vehiculo || ""}</strong></td>
                     <td><input type="text" class="inp-placas" data-folio="${cita.Folio}" value="${cita.Placas || ""}" style="width:86px; text-align:center;"></td>
                     <td>${cita.Servicio || ""}</td>
@@ -820,7 +931,7 @@ function renderizarTablasAsesor() {
 
     tbodySleep.innerHTML = arrSleep.map(cita => {
         const sinSegReciente = !cita.ultimo_seguimiento_ts || (Date.now() - cita.ultimo_seguimiento_ts) > 86400000;
-        const btnCotiza = `<button type="button" class="btn-refacciones" title="Ver Presupuesto" onclick="window.abrirPresupuesto('${cita.VIN || "S/V"}', this)">${svgIconoRefacciones}</button>`;
+        const btnCotiza = renderBotonRefacciones(cita.VIN, cita.Fecha, "sleeping");
         const clsAsistio = cita.asistio === "Sí" ? 'class="fila-asistio"' : 'style="background:#faf8f2;"';
         return `
             <tr ${clsAsistio}>
@@ -828,7 +939,7 @@ function renderizarTablasAsesor() {
                 <td>${fechaCorta(cita.Fecha)}</td>
                 <td><strong>${cita.Hora || ""}</strong></td>
                 <td>${cita.Folio}</td>
-                <td>${cita.Cliente || ""}</td>
+                <td>${renderCeldaClienteConSolicitud(cita)}</td>
                 <td><strong>${cita.Vehiculo || ""}</strong></td>
                 <td><input type="text" class="inp-placas" data-folio="${cita.Folio}" value="${cita.Placas || ""}" style="width:86px; text-align:center;"></td>
                 <td>${cita.Servicio || ""}</td>
@@ -857,7 +968,7 @@ function renderizarTablasAsesor() {
     }).join("");
 
     tbodyComp.innerHTML = citasCompanero.map(cita => {
-        const btnCotiza = `<button type="button" class="btn-refacciones" title="Ver Presupuesto" onclick="window.abrirPresupuesto('${cita.VIN || "S/V"}', this)">${svgIconoRefacciones}</button>`;
+        const btnCotiza = renderBotonRefacciones(cita.VIN, cita.Fecha, "dia");
         const clsAsistio = cita.asistio === "Sí" ? 'class="fila-asistio"' : "";
         const tipoDet = detectarTipoServicio(cita) || "—";
         return `
@@ -896,7 +1007,58 @@ function renderizarTablasAsesor() {
         `).join("");
 
     document.querySelectorAll(".textarea-comentario").forEach(autoAjustarTextarea);
+    actualizarSelectorFoliosNotas([...arrPrepiking, ...arrSleep]);
     asignarEventosTabla();
+}
+
+function actualizarSelectorFoliosNotas(citasActivasLista) {
+    const sel = document.getElementById("notaFolioSelect");
+    if (!sel) return;
+    const prev = sel.value;
+    const opciones = citasActivasLista.map(c =>
+        `<option value="${escaparHtmlAsesor(c.Folio)}">${escaparHtmlAsesor(c.Folio)} · ${escaparHtmlAsesor((c.Cliente || "").slice(0, 22))}</option>`
+    ).join("");
+    sel.innerHTML = `<option value="">General (sin folio)</option>${opciones}`;
+    if (prev && sel.querySelector(`option[value="${prev}"]`)) sel.value = prev;
+}
+
+function renderizarNotasAsesor() {
+    const listaEl = document.getElementById("listaNotasAsesor");
+    const contEl = document.getElementById("notasContador");
+    if (!listaEl) return;
+
+    const notas = Object.values(notasAsesorCache)
+        .filter(n => n && n.texto)
+        .sort((a, b) => Number(Boolean(a.hecha)) - Number(Boolean(b.hecha)) || (b.ts || 0) - (a.ts || 0));
+
+    const pendientes = notas.filter(n => !n.hecha).length;
+    if (contEl) {
+        contEl.innerText = pendientes === 1 ? "1 pendiente" : `${pendientes} pendientes`;
+        contEl.classList.toggle("tiene-pendientes", pendientes > 0);
+    }
+
+    if (notas.length === 0) {
+        listaEl.innerHTML = `<div class="notas-vacio">Todavía no hay notas. Escribe arriba algún pendiente del día o da clic en el nombre de un cliente en la tabla.</div>`;
+        return;
+    }
+
+    listaEl.innerHTML = notas.map(n => {
+        const folioChip = n.folio ? `<span class="nota-folio-tag">Folio ${escaparHtmlAsesor(n.folio)}${n.cliente ? ` · ${escaparHtmlAsesor(n.cliente)}` : ""}</span>` : "";
+        return `
+            <div class="nota-item ${n.hecha ? "hecha" : ""}">
+                <button type="button" class="nota-check-btn" data-id="${n.id}" title="${n.hecha ? "Marcar pendiente" : "Marcar lista"}">${n.hecha ? "✓" : ""}</button>
+                <div class="nota-contenido">
+                    <div class="nota-meta-row">
+                        <span class="nota-tipo-tag">${escaparHtmlAsesor(n.tipo || "Nota")}</span>
+                        ${folioChip}
+                        <span class="nota-fecha">${escaparHtmlAsesor(n.fechaStr || "")}</span>
+                    </div>
+                    <div class="nota-texto">${escaparHtmlAsesor(n.texto)}</div>
+                </div>
+                <button type="button" class="nota-del-btn" data-id="${n.id}" title="Eliminar nota">✕</button>
+            </div>
+        `;
+    }).join("");
 }
 // #endregion
 
@@ -1083,8 +1245,8 @@ function renderizarVentasPerdidas() {
     }
 
     const ahora = Date.now();
-    filtradas.forEach(cita => {
-        const btnCotiza = `<button type="button" class="btn-refacciones" title="Ver Presupuesto" onclick="window.abrirPresupuesto('${cita.VIN || "S/V"}', this)">${svgIconoRefacciones}</button>`;
+    tbodyVentas.innerHTML = filtradas.map(cita => {
+        const btnCotiza = renderBotonRefacciones(cita.VIN, cita.Fecha, "historial");
         const htmlRechazos = cita.venta_perdida_array
             .map(r => `• <strong style="color:#b83227;">${r.pieza}</strong> <em>(${r.motivo})</em>`)
             .join("<br>");
@@ -1103,7 +1265,7 @@ function renderizarVentasPerdidas() {
             badgeSeg = `<strong style="color:${colorEst};">${seg.estatus}</strong>${extraOrden}<br><span style="font-size:0.72rem; color:var(--texto-secundario);">${diasTxt}</span>`;
         }
 
-        tbodyVentas.insertAdjacentHTML("beforeend", `
+        return `
             <tr>
                 <td style="text-align:center;">${btnCotiza}</td>
                 <td><strong>${fechaCorta(cita.Fecha)}</strong></td>
@@ -1117,8 +1279,12 @@ function renderizarVentasPerdidas() {
                     <button type="button" class="btn-pildora btn-seg-vp" data-key="${cita._idKey}" style="padding:5px 11px; font-size:0.74rem;">Seguimiento</button>
                 </td>
             </tr>
-        `);
-    });
+        `;
+    }).join("");
+
+    if (typeof window.verificarVinsFaltantes === "function") {
+        window.verificarVinsFaltantes(filtradas.map(c => c.VIN).filter(Boolean));
+    }
 
     document.querySelectorAll(".btn-seg-vp").forEach(btn => {
         btn.addEventListener("click", (e) => abrirModalSeguimientoVP(e.currentTarget.dataset.key));
@@ -1723,6 +1889,12 @@ function asignarEventosTabla() {
         });
     });
 
+    document.querySelectorAll(".btn-nombre-solicitud").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+            abrirModalSolicitudOrden(e.currentTarget.dataset.folio);
+        });
+    });
+
     document.querySelectorAll(".btn-abrir-modal").forEach(btn => {
         btn.addEventListener("click", (e) => {
             const folio = e.currentTarget.dataset.folio;
@@ -1732,12 +1904,62 @@ function asignarEventosTabla() {
                     alert("Primero califica el estado de la unidad en la tabla antes de entregar.");
                     return;
                 }
-                folioActivo = folio;
-                document.getElementById("cotizoAdicional").value = "";
-                document.getElementById("autorizoAlgo").value = "";
-                document.getElementById("listaFilasRechazo").innerHTML = "";
-                actualizarVisibilidadRechazo();
-                document.getElementById("modalEntregar").style.display = "flex";
+
+                const abrirModalEntregaFinal = () => {
+                    folioActivo = folio;
+                    document.getElementById("cotizoAdicional").value = "";
+                    document.getElementById("autorizoAlgo").value = "";
+                    document.getElementById("listaFilasRechazo").innerHTML = "";
+                    actualizarVisibilidadRechazo();
+                    document.getElementById("modalEntregar").style.display = "flex";
+                };
+
+                // Revisar si hay solicitud pendiente en la orden o notas vinculadas a este folio
+                const itemsPendientes = [];
+                if (data.solicitud_asesor && !data.solicitud_asesor.revisada && data.solicitud_asesor.texto) {
+                    itemsPendientes.push({
+                        tipo: data.solicitud_asesor.tipo || "Solicitud",
+                        texto: data.solicitud_asesor.texto,
+                        autor: data.solicitud_asesor.autor || ASESOR.nombreCorto,
+                        fechaStr: data.solicitud_asesor.fechaStr || ""
+                    });
+                }
+
+                const notasFolioPendientes = Object.values(notasAsesorCache).filter(
+                    n => n && !n.hecha && String(n.folio || "") === String(folio)
+                );
+                notasFolioPendientes.forEach(n => {
+                    itemsPendientes.push({
+                        tipo: n.tipo || "Nota",
+                        texto: n.texto,
+                        autor: n.autor || ASESOR.nombreCorto,
+                        fechaStr: n.fechaStr || ""
+                    });
+                });
+
+                if (itemsPendientes.length > 0) {
+                    mostrarAlertaSolicitudLepa({
+                        folio,
+                        cliente: data.Cliente || "",
+                        vehiculo: data.Vehiculo || "",
+                        items: itemsPendientes,
+                        onContinuar: () => {
+                            if (data.solicitud_asesor && !data.solicitud_asesor.revisada) {
+                                update(ref(db, `citas_diarias/${folio}/solicitud_asesor`), {
+                                    revisada: true,
+                                    revisadaTs: Date.now()
+                                });
+                            }
+                            notasFolioPendientes.forEach(n => {
+                                update(ref(db, `notas_asesor/${ASESOR.id}/${n.id}`), { hecha: true });
+                            });
+                            abrirModalEntregaFinal();
+                        }
+                    });
+                    return;
+                }
+
+                abrirModalEntregaFinal();
             });
         });
     });
@@ -2004,6 +2226,126 @@ document.getElementById("btnGuardarVP").addEventListener("click", () => {
 });
 // #endregion
 
+// #region 8.2B NOTAS DEBAJO DE LA TABLA Y SOLICITUDES POR ORDEN
+let tipoSolicitudSeleccionado = "Cotizar";
+
+function abrirModalSolicitudOrden(folio) {
+    folioSolicitudActiva = folio;
+    const cita = datosCitasCache[folio] || {};
+    const sol = cita.solicitud_asesor && !cita.solicitud_asesor.revisada ? cita.solicitud_asesor : null;
+
+    document.getElementById("solResumenOrden").innerHTML =
+        `<strong>${escaparHtmlAsesor(cita.Cliente || "Cliente")}</strong> · Folio ${escaparHtmlAsesor(folio)} · ${escaparHtmlAsesor(cita.Vehiculo || "")}`;
+
+    tipoSolicitudSeleccionado = sol?.tipo || "Cotizar";
+    document.querySelectorAll("#solChipsTipo .sol-chip").forEach(ch => {
+        ch.classList.toggle("activo", ch.dataset.tipo === tipoSolicitudSeleccionado);
+    });
+    document.getElementById("solTextoInput").value = sol?.texto || "";
+    document.getElementById("btnQuitarSol").classList.toggle("oculto", !sol);
+    document.getElementById("modalSolicitudOrden").style.display = "flex";
+    setTimeout(() => document.getElementById("solTextoInput").focus(), 50);
+}
+
+document.getElementById("solChipsTipo").addEventListener("click", (e) => {
+    const chip = e.target.closest(".sol-chip");
+    if (!chip) return;
+    tipoSolicitudSeleccionado = chip.dataset.tipo;
+    document.querySelectorAll("#solChipsTipo .sol-chip").forEach(ch => ch.classList.toggle("activo", ch === chip));
+});
+
+document.getElementById("btnCancelSol").addEventListener("click", () => {
+    document.getElementById("modalSolicitudOrden").style.display = "none";
+    folioSolicitudActiva = null;
+});
+
+document.getElementById("btnGuardarSol").addEventListener("click", () => {
+    if (!folioSolicitudActiva) return;
+    const texto = document.getElementById("solTextoInput").value.trim();
+    if (!texto) return alert("Escribe qué hay que cotizar, resolver o revisar.");
+
+    const payload = {
+        tipo: tipoSolicitudSeleccionado,
+        texto,
+        autor: ASESOR.nombreCorto,
+        fechaStr: new Date().toLocaleString("es-MX", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }),
+        ts: Date.now(),
+        revisada: false
+    };
+
+    update(ref(db, `citas_diarias/${folioSolicitudActiva}`), { solicitud_asesor: payload }).then(() => {
+        document.getElementById("modalSolicitudOrden").style.display = "none";
+        folioSolicitudActiva = null;
+    });
+});
+
+document.getElementById("btnQuitarSol").addEventListener("click", () => {
+    if (!folioSolicitudActiva) return;
+    update(ref(db, `citas_diarias/${folioSolicitudActiva}/solicitud_asesor`), {
+        revisada: true,
+        revisadaTs: Date.now()
+    }).then(() => {
+        document.getElementById("modalSolicitudOrden").style.display = "none";
+        folioSolicitudActiva = null;
+    });
+});
+
+// Clic en el nombre del asesor en el título -> lleva directo al apartado de notas
+document.getElementById("tituloVista")?.addEventListener("click", () => {
+    if (vistaActual !== "prepiking") cambiarVista("prepiking");
+    const panel = document.getElementById("panelNotasAsesor");
+    if (panel) {
+        panel.scrollIntoView({ behavior: "smooth", block: "center" });
+        setTimeout(() => document.getElementById("notaTextoInput")?.focus(), 250);
+    }
+});
+
+// Formulario de notas debajo de la tabla
+document.getElementById("formNotaAsesor")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const texto = document.getElementById("notaTextoInput").value.trim();
+    if (!texto) return;
+
+    const tipo = document.getElementById("notaTipoSelect").value;
+    const folio = document.getElementById("notaFolioSelect").value;
+    const citaRef = folio ? datosCitasCache[folio] : null;
+    const id = String(Date.now());
+
+    const nuevaNota = {
+        id,
+        ts: Date.now(),
+        tipo,
+        folio: folio || "",
+        cliente: citaRef?.Cliente || "",
+        texto,
+        autor: ASESOR.nombreCorto,
+        fechaStr: new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" }),
+        hecha: false
+    };
+
+    set(ref(db, `notas_asesor/${ASESOR.id}/${id}`), nuevaNota).then(() => {
+        document.getElementById("notaTextoInput").value = "";
+        document.getElementById("notaFolioSelect").value = "";
+    });
+});
+
+// Delegación marcar/eliminar notas
+document.getElementById("listaNotasAsesor")?.addEventListener("click", (e) => {
+    const btnCheck = e.target.closest(".nota-check-btn");
+    if (btnCheck) {
+        const id = btnCheck.dataset.id;
+        const actual = notasAsesorCache[id];
+        if (actual) update(ref(db, `notas_asesor/${ASESOR.id}/${id}`), { hecha: !actual.hecha });
+        return;
+    }
+    const btnDel = e.target.closest(".nota-del-btn");
+    if (btnDel) {
+        const id = btnDel.dataset.id;
+        set(ref(db, `notas_asesor/${ASESOR.id}/${id}`), null);
+    }
+});
+// #endregion
+
 // #region 8.3 ALTA RÁPIDA SIN CITA
 document.getElementById("btnSinCita").addEventListener("click", () => {
     const rowId = "row-sin-cita";
@@ -2011,7 +2353,7 @@ document.getElementById("btnSinCita").addEventListener("click", () => {
     cambiarVista("prepiking");
     const tbody = document.getElementById("tbody-prepiking");
     const hoyHora = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-    const hoyFecha = new Date().toISOString().split("T")[0];
+    const hoyFecha = obtenerFechaLocalISO();
 
     tbody.insertAdjacentHTML("afterbegin", `
         <tr id="${rowId}" style="background:var(--fondo-suave);">
@@ -2023,7 +2365,7 @@ document.getElementById("btnSinCita").addEventListener("click", () => {
             <td><input type="text" id="${rowId}-vehiculo" placeholder="Auto"></td>
             <td><input type="text" id="${rowId}-placas" placeholder="Placas" style="width:85px; text-align:center;"></td>
             <td><input type="text" id="${rowId}-servicio" placeholder="Servicio"></td>
-            <td colspan="5">
+            <td colspan="6">
                 <button type="button" id="btnSave-${rowId}" class="btn-oscuro" style="height:32px; padding:0 12px; font-size:0.8rem;">Guardar</button>
                 <button type="button" onclick="document.getElementById('${rowId}').remove()" class="btn-pildora" style="padding:4px 10px; font-size:0.8rem;">✕</button>
             </td>

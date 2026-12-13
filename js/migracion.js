@@ -1,6 +1,15 @@
 // #region 1. IMPORTACIONES, LIBRERÍA PDF Y CONEXIÓN FIREBASE (REFACCIONES)
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-app.js";
-import { getFirestore, collection, query, where, orderBy, limit, getDocs } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore.js";
+import {
+    getFirestore,
+    collection,
+    query,
+    where,
+    orderBy,
+    limit,
+    getDocs,
+    onSnapshot
+} from "https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore.js";
 
 const firebaseConfigRefacciones = {
     apiKey: "AIzaSyCcA4WzZolfHyfVE7YZso37iAZn5Ppt7hI",
@@ -14,12 +23,67 @@ const firebaseConfigRefacciones = {
 const appRefacciones = initializeApp(firebaseConfigRefacciones, "AppRefacciones");
 const dbFirestore = getFirestore(appRefacciones);
 
-const formatoMoneda = new Intl.NumberFormat("en-US", {
+const formatoMoneda = new Intl.NumberFormat("es-MX", {
     style: "currency",
-    currency: "USD",
+    currency: "MXN",
     minimumFractionDigits: 2,
-    maximumFractionDigits: 3
+    maximumFractionDigits: 2
 });
+
+function escaparHtml(str) {
+    return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+function normalizarVin(vin) {
+    const limpio = String(vin || "").trim().toUpperCase();
+    if (!limpio || limpio === "S/V" || limpio === "N/A" || limpio === "-") return "";
+    return limpio;
+}
+
+function obtenerTimestampCotizacion(docData) {
+    const ts = docData?.timestamp;
+    if (!ts) return 0;
+    if (typeof ts === "number") return ts;
+    if (typeof ts.toMillis === "function") return ts.toMillis();
+    if (typeof ts.seconds === "number") return ts.seconds * 1000;
+    const parsed = Date.parse(ts);
+    return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function obtenerFechaLocalClave(fecha = new Date()) {
+    const y = fecha.getFullYear();
+    const m = String(fecha.getMonth() + 1).padStart(2, "0");
+    const d = String(fecha.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+}
+
+function normalizarFechaStrAClave(fechaStr) {
+    const raw = String(fechaStr || "").trim();
+    if (!raw) return "";
+    // Soporta YYYY-MM-DD (con o sin hora)
+    const matchIso = raw.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (matchIso) {
+        return `${matchIso[1]}-${matchIso[2].padStart(2, "0")}-${matchIso[3].padStart(2, "0")}`;
+    }
+    // Soporta DD/MM/YYYY (con o sin hora/coma)
+    const matchDmy = raw.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (matchDmy) {
+        return `${matchDmy[3]}-${matchDmy[2].padStart(2, "0")}-${matchDmy[1].padStart(2, "0")}`;
+    }
+    return "";
+}
+
+function extraerFechaClaveCotizacion(docData) {
+    if (!docData) return "";
+    const ts = obtenerTimestampCotizacion(docData);
+    if (ts > 0) return obtenerFechaLocalClave(new Date(ts));
+    return normalizarFechaStrAClave(docData.fecha);
+}
 
 let promesaHtml2Pdf = null;
 function cargarHtml2Pdf() {
@@ -30,7 +94,10 @@ function cargarHtml2Pdf() {
         const script = document.createElement("script");
         script.src = "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";
         script.onload = () => resolve(window.html2pdf);
-        script.onerror = () => reject(new Error("No se pudo cargar el generador de PDF."));
+        script.onerror = () => {
+            promesaHtml2Pdf = null;
+            reject(new Error("No se pudo cargar el generador de PDF."));
+        };
         document.head.appendChild(script);
     });
     return promesaHtml2Pdf;
@@ -148,12 +215,165 @@ document.body.insertAdjacentHTML("beforeend", modalHTML);
 
 // #endregion
 
-// #region 3. CONSULTA DE PRESUPUESTO POR VIN Y DESCARGA DE PDF
+// #region 3. CACHÉ EN VIVO DE COTIZACIONES POR VIN (SOLO DEL DÍA / VISITA ACTUAL)
+const mapaCotizacionesPorVin = new Map();
+const suscriptoresCotizaciones = new Set();
+let cacheCotizacionesRecientes = [];
+let snapshotInicialCargado = false;
 
-// #region 3.1 BÚSQUEDA POR VIN EN FIRESTORE
+function guardarCotizacionEnMapa(docData) {
+    const vinNorm = normalizarVin(docData?.vin);
+    if (!vinNorm) return false;
+    const prev = mapaCotizacionesPorVin.get(vinNorm);
+    const tsNuevo = obtenerTimestampCotizacion(docData);
+    const tsPrev = prev ? obtenerTimestampCotizacion(prev) : -1;
+    if (!prev || tsNuevo >= tsPrev) {
+        mapaCotizacionesPorVin.set(vinNorm, docData);
+        return true;
+    }
+    return false;
+}
+
+function notificarSuscriptoresCotizaciones() {
+    suscriptoresCotizaciones.forEach(fn => {
+        try { fn(); } catch (err) { console.error("Error notificando cotizaciones:", err); }
+    });
+}
+
+// Escucha en tiempo real las últimas 300 cotizaciones para encender el ícono al instante
+const qRecientes = query(collection(dbFirestore, "cotizaciones"), orderBy("timestamp", "desc"), limit(300));
+onSnapshot(qRecientes, (snap) => {
+    mapaCotizacionesPorVin.clear();
+    const lista = [];
+    snap.docs.forEach(d => {
+        const data = d.data();
+        lista.push(data);
+        guardarCotizacionEnMapa(data);
+    });
+    cacheCotizacionesRecientes = lista;
+    snapshotInicialCargado = true;
+    notificarSuscriptoresCotizaciones();
+}, (error) => {
+    console.error("Error en escucha de cotizaciones:", error);
+});
+
+/**
+ * Verifica si un VIN tiene cotización vigente del día (evita jalar presupuestos de hace semanas/meses).
+ * - Por defecto (Prepiking / Compañero): exige que la cotización sea de HOY o exactamente de la fecha de la cita.
+ * - En modo visita (Sleeping Over): acepta cotizaciones creadas desde la fecha de ingreso hasta HOY (nunca anteriores).
+ * - En modo histórico (Ventas Perdidas): acepta cotizaciones hechas el día de la cita o dentro de los 5 días posteriores.
+ */
+window.tieneCotizacionVin = function (vin, fechaCita = "", modo = "dia") {
+    const vinNorm = normalizarVin(vin);
+    if (!vinNorm) return false;
+    const cot = mapaCotizacionesPorVin.get(vinNorm);
+    if (!cot) return false;
+
+    const claveCot = extraerFechaClaveCotizacion(cot);
+    if (!claveCot) return false;
+
+    const claveHoy = obtenerFechaLocalClave();
+    const claveCita = normalizarFechaStrAClave(fechaCita);
+
+    if (modo === "sleeping") {
+        if (claveCot === claveHoy) return true;
+        return Boolean(claveCita && claveCot >= claveCita && claveCot <= claveHoy);
+    }
+
+    if (modo === "historial") {
+        if (!claveCita) return claveCot === claveHoy;
+        if (claveCot === claveCita) return true;
+        const msCita = Date.parse(claveCita + "T00:00:00");
+        const msCot = Date.parse(claveCot + "T00:00:00");
+        return msCot >= msCita && (msCot - msCita) <= 5 * 86400000;
+    }
+
+    // Modo estricto "dia" (Prepiking / Compañero): solo presupuestos del día de hoy o del día de la cita
+    return claveCot === claveHoy || (Boolean(claveCita) && claveCot === claveCita);
+};
+
+window.obtenerCotizacionPorVin = function (vin, fechaCita = "", modo = "dia") {
+    if (!window.tieneCotizacionVin(vin, fechaCita, modo)) return null;
+    const vinNorm = normalizarVin(vin);
+    return vinNorm ? (mapaCotizacionesPorVin.get(vinNorm) || null) : null;
+};
+
+window.suscribirCotizacionesRefacciones = function (callback) {
+    if (typeof callback !== "function") return () => {};
+    suscriptoresCotizaciones.add(callback);
+    if (snapshotInicialCargado) {
+        try { callback(); } catch { /* noop */ }
+    }
+    return () => suscriptoresCotizaciones.delete(callback);
+};
+
+// Ya no se consultan cotizaciones viejas fuera del rango reciente para evitar falsos positivos de meses pasados
+window.verificarVinsFaltantes = async function () { /* cubierto por el snapshot en vivo del día */ };
+
+window.obtenerCotizacionesRefacciones = async function () {
+    if (snapshotInicialCargado && cacheCotizacionesRecientes.length > 0) {
+        return cacheCotizacionesRecientes;
+    }
+    try {
+        const snap = await getDocs(qRecientes);
+        cacheCotizacionesRecientes = snap.docs.map(d => {
+            const data = d.data();
+            guardarCotizacionEnMapa(data);
+            return data;
+        });
+        snapshotInicialCargado = true;
+        return cacheCotizacionesRecientes;
+    } catch (error) {
+        console.error("Error leyendo cotizaciones para gráficas:", error);
+        return [];
+    }
+};
+// #endregion
+
+// #region 4. CONSULTA DE PRESUPUESTO POR VIN Y DESCARGA DE PDF
+
+// #region 4.1 PINTADO Y BÚSQUEDA POR VIN EN FIRESTORE
+function mostrarModalPresupuesto(data) {
+    document.getElementById("p-folio").innerText = data.folio || "N/A";
+    document.getElementById("p-fecha").innerText = data.fecha || "N/A";
+    document.getElementById("p-vin").innerText = data.vin || "N/A";
+    document.getElementById("p-modelo").innerText = data.modelo || "N/A";
+    document.getElementById("p-tipo").innerText = data.tipoCotizacion || "MOSTRADOR";
+
+    let tbodyHTML = "";
+    if (Array.isArray(data.refacciones) && data.refacciones.length > 0) {
+        tbodyHTML = data.refacciones.map(item => `
+            <tr>
+                <td class="text-center">${escaparHtml(item.cantidad || "-")}</td>
+                <td>${escaparHtml(item.numeroParte || "-")}</td>
+                <td>${escaparHtml(item.descripcion || "-")}</td>
+                <td class="text-center">${escaparHtml(item.disponibilidad || "-")}</td>
+                <td class="text-right">${formatoMoneda.format(item.precioUnitario || 0)}</td>
+                <td class="text-right">${formatoMoneda.format(item.importe || 0)}</td>
+            </tr>
+        `).join("");
+    } else {
+        tbodyHTML = `<tr><td colspan="6" class="text-center">No hay refacciones detalladas</td></tr>`;
+    }
+    document.getElementById("p-tbody").innerHTML = tbodyHTML;
+
+    document.getElementById("p-sub").innerText = formatoMoneda.format(data.totales?.subtotal || 0);
+    document.getElementById("p-iva").innerText = formatoMoneda.format(data.totales?.iva || 0);
+    document.getElementById("p-total").innerText = formatoMoneda.format(data.totales?.total || 0);
+
+    document.getElementById("modalVistaPresupuesto").style.display = "flex";
+}
+
 window.abrirPresupuesto = async function (vin, btnElement) {
-    if (!vin || vin === "S/V") {
+    const vinNorm = normalizarVin(vin);
+    if (!vinNorm) {
         alert("⚠️ No hay un VIN válido registrado en esta fila.");
+        return;
+    }
+
+    const enCache = mapaCotizacionesPorVin.get(vinNorm);
+    if (enCache) {
+        mostrarModalPresupuesto(enCache);
         return;
     }
 
@@ -166,49 +386,20 @@ window.abrirPresupuesto = async function (vin, btnElement) {
     try {
         const q = query(
             collection(dbFirestore, "cotizaciones"),
-            where("vin", "==", vin),
+            where("vin", "==", vinNorm),
             orderBy("timestamp", "desc"),
             limit(1)
         );
         const querySnapshot = await getDocs(q);
 
         if (querySnapshot.empty) {
-            alert("No se encontraron presupuestos digitales para el VIN: " + vin);
+            alert("No se encontraron presupuestos digitales para el VIN: " + vinNorm);
             return;
         }
 
         const data = querySnapshot.docs[0].data();
-
-        document.getElementById("p-folio").innerText = data.folio || "N/A";
-        document.getElementById("p-fecha").innerText = data.fecha || "N/A";
-        document.getElementById("p-vin").innerText = data.vin || "N/A";
-        document.getElementById("p-modelo").innerText = data.modelo || "N/A";
-        document.getElementById("p-tipo").innerText = data.tipoCotizacion || "MOSTRADOR";
-
-        let tbodyHTML = "";
-        if (data.refacciones && data.refacciones.length > 0) {
-            data.refacciones.forEach(item => {
-                tbodyHTML += `
-                    <tr>
-                        <td class="text-center">${item.cantidad || "-"}</td>
-                        <td>${item.numeroParte || "-"}</td>
-                        <td>${item.descripcion || "-"}</td>
-                        <td class="text-center">${item.disponibilidad || "-"}</td>
-                        <td class="text-right">${formatoMoneda.format(item.precioUnitario || 0)}</td>
-                        <td class="text-right">${formatoMoneda.format(item.importe || 0)}</td>
-                    </tr>
-                `;
-            });
-        } else {
-            tbodyHTML = `<tr><td colspan="6" class="text-center">No hay refacciones detalladas</td></tr>`;
-        }
-        document.getElementById("p-tbody").innerHTML = tbodyHTML;
-
-        document.getElementById("p-sub").innerText = formatoMoneda.format(data.totales?.subtotal || 0);
-        document.getElementById("p-iva").innerText = formatoMoneda.format(data.totales?.iva || 0);
-        document.getElementById("p-total").innerText = formatoMoneda.format(data.totales?.total || 0);
-
-        document.getElementById("modalVistaPresupuesto").style.display = "flex";
+        guardarCotizacionEnMapa(data);
+        mostrarModalPresupuesto(data);
     } catch (error) {
         console.error("Error en Firestore:", error);
         alert("⚠️ Hubo un error al conectar. Revisa tu internet.");
@@ -221,7 +412,7 @@ window.abrirPresupuesto = async function (vin, btnElement) {
 };
 // #endregion
 
-// #region 3.2 GENERACIÓN Y DESCARGA DE PDF
+// #region 4.2 GENERACIÓN Y DESCARGA DE PDF
 window.descargarPDF = async function () {
     const elemento = document.getElementById("documentoImprimir");
     const folioText = document.getElementById("p-folio").innerText;
@@ -257,19 +448,4 @@ window.descargarPDF = async function () {
 };
 // #endregion
 
-// #region 4. CONSULTA EN CACHÉ PARA GRÁFICAS DEL ASESOR
-let cacheCotizacionesRecientes = null;
-
-window.obtenerCotizacionesRefacciones = async function () {
-    if (cacheCotizacionesRecientes) return cacheCotizacionesRecientes;
-    try {
-        const q = query(collection(dbFirestore, "cotizaciones"), orderBy("timestamp", "desc"), limit(300));
-        const snap = await getDocs(q);
-        cacheCotizacionesRecientes = snap.docs.map(d => d.data());
-        return cacheCotizacionesRecientes;
-    } catch (error) {
-        console.error("Error leyendo cotizaciones para gráficas:", error);
-        return [];
-    }
-};
 // #endregion

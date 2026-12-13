@@ -1,244 +1,160 @@
-// #region 1. BANCOS DE CONTENIDO (FRASES, TIPS, DATOS HYUNDAI, TRIVIAS Y PLANTILLAS)
+// #region 1. CONFIGURACIÓN, ESTADO INTERNO Y UTILIDADES BASE
 
-// #region 1.1 SALUDOS Y FRASES POR DÍA
-const SALUDOS_MANANA = [
-    "¡Buen día, {nombre}! Café listo y a darle con todo hoy.",
-    "¡Hola, {nombre}! Hoy tienes {citas} citas en agenda. ¡Éxito en recepción!",
-    "¡Arrancamos, {nombre}! Recuerda saludar con energía desde el primer cliente.",
-    "¡Buenos días, {nombre}! Todo listo en el tablero para un gran día en Hyundai Coatza.",
-    "¡Qué tal, {nombre}! Que hoy todas las autorizaciones salgan a la primera.",
-    "¡Buen inicio de jornada, {nombre}! Una sonrisa en recepción cambia todo el día del cliente.",
-    "¡Listos para despegar, {nombre}! Revisa tus primeras citas para recibirlas sin contratiempos.",
-    "¡Buenos días, {nombre}! Hoy es un excelente día para dejar el No Show en ceros.",
-    "¡Hola, {nombre}! Ya calentando motores en el tablero. ¡Mucho éxito hoy!",
-    "¡Arriba ese ánimo, {nombre}! Hoy toca romper récord de entregas a tiempo."
-];
+const FMT_MXN = new Intl.NumberFormat("es-MX", {
+    style: "currency",
+    currency: "MXN",
+    maximumFractionDigits: 0
+});
 
-const FRASES_POR_DIA = {
-    1: "¡Feliz lunes, {nombre}! Arrancamos la semana con energía y agenda limpia.",
-    2: "¡Buen martes, {nombre}! Hoy agarramos buen ritmo en piso.",
-    3: "¡Mitad de semana, {nombre}! Vamos con todo por esas metas del mes.",
-    4: "¡Jueves con actitud, {nombre}! Ya casi cerramos semana, revisa tus Sleeping Over.",
-    5: "¡Por fin viernes, {nombre}! A cerrar la semana sin pendientes en el tablero.",
-    6: "¡Buen sábado, {nombre}! Turno rápido y clientes felices para cerrar la semana."
+const FMT_MXN_DEC = new Intl.NumberFormat("es-MX", {
+    style: "currency",
+    currency: "MXN",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+});
+
+const CACHE_CLIMA_KEY = "lepa_cache_clima_v1";
+const CACHE_NOTICIA_KEY = "lepa_cache_noticia_v1";
+const LEIDOS_HOY_KEY = "lepa_leidos_hoy_v2";
+const AVATAR_ESTILO_KEY = "lepa_paleta_caricatura_v2";
+const PASEOS_ACTIVOS_KEY = "lepa_paseos_activos_v1";
+
+const PALETAS_LEPA = {
+    rosita: {
+        id: "rosita", nombre: "Rosita",
+        piel: "#ffd2e0", sombra: "#f5acc4", panza: "#fff4f8",
+        branquia: "#ff5c8d", branquiaTip: "#db396c", mejilla: "#ff7aa8", aleta: "#ffb8cf"
+    },
+    dorado: {
+        id: "dorado", nombre: "Dorado",
+        piel: "#ffe79e", sombra: "#f2c863", panza: "#fff9e6",
+        branquia: "#ff9b19", branquiaTip: "#d97200", mejilla: "#ff8fa3", aleta: "#ffd56b"
+    },
+    lavanda: {
+        id: "lavanda", nombre: "Lavanda",
+        piel: "#e5d4ff", sombra: "#c6a8f5", panza: "#f8f3ff",
+        branquia: "#9966ff", branquiaTip: "#713de0", mejilla: "#ff8fab", aleta: "#d4b8ff"
+    },
+    menta: {
+        id: "menta", nombre: "Menta",
+        piel: "#c5f3e6", sombra: "#94dec9", panza: "#effcf8",
+        branquia: "#24b596", branquiaTip: "#168a71", mejilla: "#ff8fa3", aleta: "#aae9d6"
+    }
 };
-// #endregion
 
-// #region 1.2 FRASES AMIGABLES, CHISTES DE TALLER Y MOTIVACIÓN
-const FRASES_AMIGABLES = [
-    "Un cliente que entiende su presupuesto autoriza mucho más rápido.",
-    "¿Notaste algún detalle raro en la tabla? Usa el botón de Reportar Falla en el menú.",
-    "Explicar el porqué de cada servicio genera confianza inmediata.",
-    "Recuerda registrar tus Ventas Perdidas al entregar; esos datos ayudan a pedir stock a Refacciones.",
-    "Un minuto extra escuchando al cliente ahorra diez minutos de aclaraciones después.",
-    "Chiste de taller: —Oiga, mi coche hace un ruido raro. —¿Y cómo hace? —Dice 'llévame al servicio ya'.",
-    "Tip de atención: menciona siempre el nombre del cliente al recibirlo y al despedirlo.",
-    "¡Vas muy bien, {nombre}! No olvides hidratarte, el calor de Coatza no perdona.",
-    "Si un cliente duda, muéstrale el desgaste o explícale el beneficio en seguridad.",
-    "Cada entrega puntual es una recomendación segura para el taller.",
-    "Chiste rápido: ¿Por qué el mecánico nunca discute con las llantas? Porque siempre le dan la vuelta.",
-    "Un buen seguimiento por WhatsApp evita que el cliente llame molesto preguntando por su auto.",
-    "¡Ojo con la hora promesa! Si algo se retrasa, avisar antes siempre salva la calificación.",
-    "Chiste de recepción: —¿Desde cuándo le falla? —Desde que lo lavé, jefe.",
-    "No vendemos refacciones, vendemos tranquilidad para que el cliente viaje seguro con su familia.",
-    "¿Ya te diste un respiro de 30 segundos, {nombre}? Estira la espalda y sigue con todo.",
-    "Cuando un cliente dice 'lo voy a pensar', casi siempre significa que aún tiene una duda sin resolver.",
-    "Preguntar '¿cómo ha sentido su auto últimamente?' abre la puerta a detectar adicionales fácil.",
-    "Chiste de taller: El cliente dice 'solo es un ruidito'... y el mecánico ya escuchó tres quincenas.",
-    "Una recepción ordenada desde el minuto uno se traduce en una entrega sin estrés.",
-    "Recuerda que un 'Excelente' en satisfacción empieza desde cómo saludas al abrir la puerta.",
-    "Si hoy toca día pesado, respira hondo: una orden a la vez y todo sale.",
-    "Chiste rápido: ¿Cuál es el colmo de un asesor de servicio? Que su propio coche traiga el check engine prendido.",
-    "Confirmar las placas y el kilometraje al inicio evita correcciones de último minuto.",
-    "Un cliente informado no se sorprende al pasar a caja. ¡Siempre da montos claros!",
-    "¿Sabías que agradecer al cliente por su puntualidad mejora muchísimo el ambiente de la cita?",
-    "Chiste de taller: —¿Trae cita? —Sí, con el destino... pero también para cambio de aceite.",
-    "Cuando ofrezcas alineación y balanceo, recuérdale al cliente cuánto cuesta una llanta nueva.",
-    "Un comentario claro en la bitácora de Sleeping Over te ahorra dolores de cabeza mañana.",
-    "¡Buen trabajo, {nombre}! Cada detalle que cuidas se nota en los números del mes.",
-    "Si el cliente llega con prisa, dale prioridad a los datos clave y confírmale hora de salida.",
-    "Chiste rápido: ¿Qué le dijo un amortiguador a otro? 'Aguanta, que ahí viene un tope en Coatza'.",
-    "La diferencia entre un buen servicio y uno inolvidable suele estar en entregar el auto limpio y a tiempo.",
-    "No dejes pasar los No Show sin registrar; así Control de Citas puede rescatar a ese cliente.",
-    "Cuando un cliente pregunta '¿es urgente?', respóndele con honestidad: eso fideliza para siempre.",
-    "Chiste de oficina: Mi café ya pidió servicio mayor de los 60,000 km.",
-    "Mantener tu tablero actualizado en tiempo real ayuda a todo el equipo de piso y refacciones.",
-    "¿Ya probaste la trivia de hoy? Dale clic a mi icono para subir tu racha.",
-    "Un mensaje corto avisando 'su unidad ya entró a rampa' da muchísima paz mental al cliente.",
-    "Recuerda revisar si el cliente trae algún testigo encendido en el tablero antes de despedirlo.",
-    "Chiste rápido: —¿Y qué tiene mi coche? —Tiene sed... de aceite nuevo.",
-    "Ofrecer revisión de puntos de seguridad gratis siempre suma valor a la visita.",
-    "¡Ánimo, {nombre}! En Coatzacoalcos hará calor, pero tu atención está al 100.",
-    "Si el cliente rechaza una cotización, pregúntale amablemente el motivo: es oro para mejorar.",
-    "Una explicación sin tecnicismos complicados vale más que mil folletos.",
-    "Chiste de taller: 'No le muevas nada, solo échale aire'... y traía la llanta en el rin.",
-    "Verificar si el auto tiene campaña o garantía vigente siempre te hace quedar como experto.",
-    "Recuerda que puedes usar la calculadora de IVA dentro de mi pestaña de Útiles.",
-    "¡Excelente ritmo, {nombre}! Sigue cuidando esos pequeños detalles que marcan la diferencia.",
-    "Cuando un cliente se va contento, no solo regresa: te recomienda con su familia."
+const ESTILOS_AVATAR = Object.values(PALETAS_LEPA);
+
+const PLANTILLAS_WA_BASE = [
+    { id: "confirmar", titulo: "Confirmar cita", texto: "Hola, buen día. Le saludamos de Hyundai Coatzacoalcos para confirmar su cita de servicio programada para hoy. ¡Le esperamos!" },
+    { id: "proceso", titulo: "Auto en proceso", texto: "Hola, buen día. Le informamos de Hyundai Coatzacoalcos que su unidad ya se encuentra en proceso de servicio. Cualquier novedad le mantenemos al tanto." },
+    { id: "presupuesto", titulo: "Enviar cotización adicional", texto: "Hola, buen día. Durante la inspección de seguridad de su unidad detectamos trabajos recomendados para mantenerla en óptimas condiciones. Le comparto el presupuesto para su autorización y quedo atento a sus dudas." },
+    { id: "retraso", titulo: "Aviso anticipado de retraso", texto: "Hola, buen día. Le escribo de Hyundai Coatzacoalcos para mantenerle informado sobre su unidad: estamos finalizando los últimos ajustes de calidad y su nueva hora estimada de entrega será a las [HORA]. Agradecemos mucho su comprensión." },
+    { id: "listo", titulo: "Auto listo", texto: "Hola, buen día. Le informamos de Hyundai Coatzacoalcos que su unidad ya se encuentra lista para entrega. Quedamos a sus órdenes." },
+    { id: "noshow", titulo: "Seguimiento No Show", texto: "Hola, buen día. Notamos que no pudo asistir a su cita de servicio en Hyundai Coatzacoalcos. ¿Le gustaría que la reagendemos para otro día?" }
 ];
-// #endregion
 
-// #region 1.3 TIPS DE MECÁNICA Y SERVICIO PARA ASESORES
-const TIPS_MECANICA = [
-    "Tip mecánico: Las balatas se recomiendan cuando les queda menos de 3 mm de pasta para evitar rayar el disco.",
-    "Tip mecánico: El líquido de frenos absorbe humedad; se recomienda cambiarlo cada 2 años o 40,000 km.",
-    "Tip mecánico: En climas cálidos como Coatzacoalcos, las baterías suelen durar entre 2.5 y 3.5 años.",
-    "Tip mecánico: La rotación de llantas cada 10,000 km ayuda a que el desgaste sea parejo y duren más.",
-    "Tip mecánico: Un filtro de cabina sucio reduce el flujo del aire acondicionado y genera malos olores.",
-    "Tip mecánico: Si el volante vibra al frenar, normalmente indica discos alabeados por temperatura.",
-    "Tip mecánico: Un amortiguador vencido alarga la distancia de frenado y desgasta las llantas de forma irregular.",
-    "Tip mecánico: El filtro de aire del motor tapado aumenta el consumo de gasolina y resta potencia.",
-    "Tip mecánico: Las bujías desgastadas provocan jalones, dificultad al encender y mayor gasto de combustible.",
-    "Tip mecánico: Si las llantas se desgastan solo por las orillas, suele ser señal de baja presión o falta de alineación.",
-    "Tip mecánico: Un rechinido agudo al encender el auto en frío suele ser la banda de accesorios floja o reseca.",
-    "Tip mecánico: El cuerpo de aceleración sucio puede provocar que las revoluciones suban y bajen en semáforos.",
-    "Tip mecánico: Cambiar las plumas limpiaparabrisas cada año evita que el parabrisas se raye en temporada de lluvias.",
-    "Tip mecánico: El aceite sintético soporta mejor las altas temperaturas y protege más el motor en tráfico pesado.",
-    "Tip mecánico: Nunca se debe abrir el tapón del radiador con el motor caliente por riesgo de quemadura.",
-    "Tip mecánico: Si el pedal del freno se siente esponjoso, puede haber aire o humedad en el sistema hidráulico.",
-    "Tip mecánico: Un balero de rueda dañado genera un zumbido que aumenta conforme sube la velocidad.",
-    "Tip mecánico: Las llantas tienen una fecha de caducidad recomendada de 5 a 6 años, aunque aún tengan dibujo.",
-    "Tip mecánico: El balanceo elimina vibraciones en el volante entre 80 y 110 km/h.",
-    "Tip mecánico: Usar agua en lugar de anticongelante genera óxido y daña la bomba de agua y el radiador.",
-    "Tip mecánico: Si el aire acondicionado tarda en enfriar en Coatza, revisar carga de gas y limpieza de condensador ayuda mucho.",
-    "Tip mecánico: Los inyectores sucios reducen la respuesta al acelerar y elevan emisiones contaminantes.",
-    "Tip mecánico: Un soporte de motor roto hace que la cabina vibre demasiado al poner reversa o Drive.",
-    "Tip mecánico: La profundidad mínima segura del dibujo de una llanta es de 1.6 mm (se recomienda cambiar antes de 2 mm).",
-    "Tip mecánico: Revisar la presión de la llanta de refacción en cada servicio evita sorpresas en carretera.",
-    "Tip mecánico: El líquido de transmisión automática también requiere inspección; si huele a quemado urge atención.",
-    "Tip mecánico: Un alternador fallando descarga incluso una batería nueva en cuestión de horas.",
-    "Tip mecánico: Al lavar el motor, siempre hay que proteger módulos electrónicos y sensores.",
-    "Tip mecánico: Los faros opacos reducen hasta un 40% la visibilidad nocturna; ofrecer pulido es un gran adicional.",
-    "Tip mecánico: Si el cliente maneja mucho en zonas con salitre como el malecón, revisar bajos y terminales de batería es clave."
-];
-// #endregion
-
-// #region 1.4 DATOS CURIOSOS DE HYUNDAI
-const DATOS_CURIOSOS_HYUNDAI = [
-    "Dato Hyundai: La palabra 'Hyundai' significa 'modernidad' en coreano.",
-    "Dato Hyundai: El logo de la 'H' inclinada simboliza a dos personas dándose la mano: la marca y el cliente.",
-    "Dato Hyundai: Hyundai Motor Company fue fundada en 1967 por Chung Ju-yung en Corea del Sur.",
-    "Dato Hyundai: La planta de Hyundai en Ulsan, Corea del Sur, es la fábrica de autos integrada más grande del mundo.",
-    "Dato Hyundai: El primer auto diseñado 100% por Hyundai fue el Hyundai Pony en 1975.",
-    "Dato Hyundai: Hyundai es de las pocas marcas que fabrica su propio acero para los chasis de sus vehículos.",
-    "Dato Hyundai: El nombre 'Tucson' viene de la ciudad de Tucson, Arizona, igual que 'Santa Fe' viene de Nuevo México.",
-    "Dato Hyundai: El nombre 'Creta' está inspirado en la isla griega de Creta, símbolo de aventura y dinamismo.",
-    "Dato Hyundai: 'HB20' significa 'Hyundai Brasil 20', ya que nació originalmente para Latinoamérica antes de llegar a México.",
-    "Dato Hyundai: La división deportiva 'N' de Hyundai se llama así por Namyang (su centro de I+D) y Nürburgring (la pista alemana).",
-    "Dato Hyundai: El Hyundai IONIQ 5 ganó el premio al Auto Mundial del Año (World Car of the Year) en 2022.",
-    "Dato Hyundai: El Hyundai IONIQ 6 repitió la hazaña ganando el Auto Mundial del Año en 2023.",
-    "Dato Hyundai: Hyundai llegó oficialmente a México como marca independiente en 2014 y creció rapidísimo en ventas.",
-    "Dato Hyundai: El Grand i10 es uno de los modelos más rendidores y queridos en México para ciudad.",
-    "Dato Hyundai: La transmisión IVT de Hyundai usa una cadena metálica en lugar de banda tradicional para mayor durabilidad.",
-    "Dato Hyundai: El paquete de asistencias Hyundai SmartSense incluye frenado autónomo y mantenimiento de carril.",
-    "Dato Hyundai: Hyundai también produce autos impulsados por hidrógeno, como el Hyundai NEXO, que solo emite vapor de agua.",
-    "Dato Hyundai: En 2020, Hyundai adquirió Boston Dynamics, la famosa empresa de robots como el perro robot Spot.",
-    "Dato Hyundai: El Hyundai Elantra es uno de los sedanes más vendidos en la historia mundial, superando 15 millones de unidades.",
-    "Dato Hyundai: El nombre 'Palisade' hace referencia a una serie de acantilados costeros en California.",
-    "Dato Hyundai: La planta de Hyundai en Pesquería, Nuevo León (junto con el grupo), produce modelos clave para la región.",
-    "Dato Hyundai: Hyundai ofrece en México una de las garantías de fábrica más competitivas del mercado: 5 años o 100,000 km.",
-    "Dato Hyundai: El Hyundai Accent debutó en 1994 como sucesor del clásico Hyundai Excel.",
-    "Dato Hyundai: Muchos modelos Hyundai tienen un botón de 'Auto Hold' que mantiene el freno puesto en semáforos sin pisar el pedal.",
-    "Dato Hyundai: El diseño 'Parametric Dynamics' de la Tucson moderna usa figuras geométricas para ocultar las luces diurnas en la parrilla.",
-    "Dato Hyundai: Hyundai Motor Group es uno de los 3 fabricantes de automóviles más grandes del planeta por volumen.",
-    "Dato Hyundai: El Hyundai Kona toma su nombre del distrito costero de Kona en la isla grande de Hawái.",
-    "Dato Hyundai: La marca de lujo del grupo Hyundai se llama Genesis y compite directamente contra marcas europeas premium.",
-    "Dato Hyundai: En rallies mundiales (WRC), Hyundai Motorsport ha ganado múltiples campeonatos de constructores con el i20 N.",
-    "Dato Hyundai: La mayoría de los Hyundai modernos permiten ajustar el modo de manejo (Eco, Normal, Sport) desde la consola central."
-];
-// #endregion
-
-// #region 1.5 TRIVIAS SENCILLAS NIVEL ASESOR (MECÁNICA, HYUNDAI, ATENCIÓN Y SEGURIDAD)
-const TRIVIAS_LEPA = [
-    // Mecánica básica
-    { cat: "Mecánica", pregunta: "¿Cuál es la presión promedio recomendada en llantas para un Grand i10 o HB20?", opciones: ["25 PSI", "32 - 35 PSI", "45 PSI"], correcta: 1, dato: "Lo ideal suele estar entre 32 y 35 PSI (revisar etiqueta de la puerta)." },
-    { cat: "Mecánica", pregunta: "¿Cada cuántos kilómetros se recomienda normalmente la rotación de llantas?", opciones: ["Cada 10,000 km", "Cada 50,000 km", "Nunca"], correcta: 0, dato: "Rotarlas cada 10,000 km empareja el desgaste entre ambos ejes." },
-    { cat: "Mecánica", pregunta: "¿Qué indica un chillido agudo al pisar el pedal de freno?", opciones: ["Falta de gasolina", "Testigo de balata gastada", "Llanta baja"], correcta: 1, dato: "Es la laminilla avisadora de la balata indicando que ya requiere cambio." },
-    { cat: "Mecánica", pregunta: "¿Qué fluido evita que el motor se sobrecaliente?", opciones: ["Líquido de frenos", "Anticongelante", "Aceite de transmisión"], correcta: 1, dato: "El anticongelante regula la temperatura y protege contra corrosión." },
-    { cat: "Mecánica", pregunta: "Si el auto se jala hacia un lado en recta, ¿qué servicio necesita?", opciones: ["Alineación", "Cambio de bujías", "Lavado de motor"], correcta: 0, dato: "La alineación corrige los ángulos de las ruedas y evita desgaste irregular." },
-    { cat: "Mecánica", pregunta: "¿Qué ocurre si se circula mucho tiempo con un filtro de cabina muy sucio?", opciones: ["Sube la velocidad", "Baja el flujo de A/C y hay mal olor", "Se apaga el motor"], correcta: 1, dato: "Restringe el aire hacia el habitáculo y fuerza el ventilador." },
-    { cat: "Mecánica", pregunta: "¿Qué componente recarga la batería mientras el motor está encendido?", opciones: ["Marcha", "Alternador", "Radiador"], correcta: 1, dato: "El alternador genera energía eléctrica para el auto y recarga la batería." },
-    { cat: "Mecánica", pregunta: "¿Qué significa que el volante vibre a 90-100 km/h sin frenar?", opciones: ["Falta de balanceo en llantas", "Batería baja", "Falta de anticongelante"], correcta: 0, dato: "El balanceo corrige el peso irregular en rines y llantas." },
-    { cat: "Mecánica", pregunta: "Si el volante vibra únicamente al frenar en carretera, ¿qué suele estar dañado?", opciones: ["Discos de freno alabeados", "Filtro de gasolina", "Plumas limpiaparabrisas"], correcta: 0, dato: "El calor excesivo deforma los discos; requieren rectificado o cambio." },
-    { cat: "Mecánica", pregunta: "¿Cada cuánto tiempo se recomienda cambiar el líquido de frenos?", opciones: ["Cada 2 años o 40,000 km", "Cada 10 años", "Solo cuando se acaba"], correcta: 0, dato: "El líquido de frenos absorbe humedad y pierde punto de ebullición." },
-    { cat: "Mecánica", pregunta: "¿Qué color de testigo en el tablero indica una alerta grave que requiere detenerse?", opciones: ["Verde", "Azul", "Rojo"], correcta: 2, dato: "Los testigos rojos indican peligro inmediato (aceite, temperatura, frenos)." },
-    { cat: "Mecánica", pregunta: "¿Para qué sirve el filtro de aceite en el motor?", opciones: ["Enfriar el aire", "Retener impurezas y partículas metálicas", "Dar más presión a las llantas"], correcta: 1, dato: "Mantiene limpio el aceite para evitar desgaste prematuro interno." },
-    { cat: "Mecánica", pregunta: "¿Qué parte absorbe los golpes de baches y topes para mantener las llantas pegadas al piso?", opciones: ["Amortiguadores", "Bujías", "Inyectores"], correcta: 0, dato: "Los amortiguadores controlan el rebote y la estabilidad al frenar." },
-    { cat: "Mecánica", pregunta: "¿Cuál es el espesor mínimo recomendado para cambiar balatas antes de dañar el disco?", opciones: ["Menos de 3 mm", "15 mm", "Cuando desaparece el disco"], correcta: 0, dato: "Por debajo de 3 mm ya es recomendable reemplazarlas por seguridad." },
-    { cat: "Mecánica", pregunta: "¿Qué síntoma provoca una batería a punto de fallar?", opciones: ["Arranque lento o pesado al encender", "Aire acondicionado muy frío", "Llantas desinfladas"], correcta: 0, dato: "La falta de amperaje hace que la marcha gire con dificultad." },
-    { cat: "Mecánica", pregunta: "¿Qué revisamos si el cliente reporta que su auto gasta más gasolina de lo normal?", opciones: ["Filtro de aire, bujías y presión de llantas", "Solo los tapetes", "El estéreo"], correcta: 0, dato: "Una afinación completa y llantas bien calibradas optimizan el consumo." },
-    { cat: "Mecánica", pregunta: "¿Para qué sirve el sistema ABS en los frenos?", opciones: ["Para frenar más suave en reversa", "Evita que las llantas se bloqueen en frenado de emergencia", "Aumenta la velocidad máxima"], correcta: 1, dato: "Permite mantener el control de la dirección al frenar fuerte." },
-    { cat: "Mecánica", pregunta: "¿Qué indica el testigo amarillo con forma de llanta y signo de admiración (TPMS)?", opciones: ["Falta de aceite", "Presión baja en alguna llanta", "Puerta abierta"], correcta: 1, dato: "El sistema TPMS avisa cuando alguna llanta perdió presión." },
-    { cat: "Mecánica", pregunta: "¿Por qué no se recomienda usar agua de la llave en el radiador?", opciones: ["Porque se congela en Coatza", "Genera óxido, sarro y hierve antes", "Porque mancha las llantas"], correcta: 1, dato: "El anticongelante eleva el punto de ebullición y protege contra corrosión." },
-    { cat: "Mecánica", pregunta: "¿Qué provoca un zumbido constante que sube de volumen al acelerar en carretera?", opciones: ["Balero de rueda desgastado", "Falta de líquido limpiaparabrisas", "Batería nueva"], correcta: 0, dato: "Los baleros dañados producen un zumbido característico con la velocidad." },
-
-    // Hyundai
-    { cat: "Hyundai", pregunta: "¿Cada cuántos kilómetros es el intervalo estándar de servicio preventivo Hyundai en México?", opciones: ["Cada 5,000 km", "Cada 10,000 km o 6 meses", "Cada 30,000 km"], correcta: 1, dato: "El plan estándar Hyundai marca cada 10,000 km o 6 meses, lo que ocurra primero." },
-    { cat: "Hyundai", pregunta: "¿Qué modelo Hyundai cuenta con versión de 3 filas de asientos en el segmento SUV compacto?", opciones: ["Grand i10", "Creta Grand", "HB20"], correcta: 1, dato: "Creta Grand ofrece configuración para 7 pasajeros." },
-    { cat: "Hyundai", pregunta: "¿Qué significa la transmisión IVT que equipan modelos como Creta o Elantra?", opciones: ["Transmisión Variable Inteligente", "Inyección Vertical Turbo", "Inducción Variable Total"], correcta: 0, dato: "IVT es la evolución de Hyundai sobre la transmisión CVT con cadena." },
-    { cat: "Hyundai", pregunta: "¿Cuál es el hatchback subcompacto de entrada de Hyundai en México?", opciones: ["Tucson", "Grand i10", "Santa Fe"], correcta: 1, dato: "Grand i10 es el modelo compacto más popular de entrada." },
-    { cat: "Hyundai", pregunta: "¿Qué significa la palabra 'Hyundai' en coreano?", opciones: ["Velocidad", "Modernidad", "Montaña"], correcta: 1, dato: "Hyundai se traduce como 'modernidad' o 'era moderna'." },
-    { cat: "Hyundai", pregunta: "¿Qué representan las dos figuras en el logo de la 'H' inclinada de Hyundai?", opciones: ["Dos montañas", "La marca y el cliente dándose la mano", "Dos llantas"], correcta: 1, dato: "Simboliza confianza y trato cercano entre Hyundai y el cliente." },
-    { cat: "Hyundai", pregunta: "¿Cuál es la garantía estándar de defensa a defensa de Hyundai en México?", opciones: ["2 años", "5 años o 100,000 km", "1 año"], correcta: 1, dato: "Hyundai ofrece 5 años o 100,000 km (lo que ocurra primero)." },
-    { cat: "Hyundai", pregunta: "¿Qué significan las siglas 'HB20'?", opciones: ["Hyundai Brasil 20", "Hybrid Basic 20", "High Brake 20"], correcta: 0, dato: "Nació en Hyundai Brasil y luego conquistó el mercado mexicano." },
-    { cat: "Hyundai", pregunta: "¿Cómo se llama el paquete de asistencias avanzadas de seguridad de Hyundai?", opciones: ["Hyundai SmartSense", "Hyundai TurboSafe", "Hyundai AutoStop"], correcta: 0, dato: "SmartSense agrupa asistencias como mantenimiento de carril y frenado autónomo." },
-    { cat: "Hyundai", pregunta: "¿Cuál es la SUV insignia de 3 filas más grande de Hyundai en México?", opciones: ["Creta", "Palisade", "Kona"], correcta: 1, dato: "Palisade es la SUV más grande y equipada de la gama." },
-    { cat: "Hyundai", pregunta: "¿En qué país nació Hyundai Motor Company en 1967?", opciones: ["Japón", "Corea del Sur", "Estados Unidos"], correcta: 1, dato: "Hyundai fue fundada en Seúl, Corea del Sur." },
-    { cat: "Hyundai", pregunta: "¿Cómo se llama la familia de vehículos 100% eléctricos de Hyundai?", opciones: ["IONIQ", "ACCENT", "ELANTRA"], correcta: 0, dato: "IONIQ 5 e IONIQ 6 han ganado premios mundiales de diseño y tecnología." },
-    { cat: "Hyundai", pregunta: "¿Para qué sirve el botón 'Auto Hold' en modelos Hyundai equipados?", opciones: ["Mantiene frenado el auto en altos sin pisar el pedal", "Enciende el radio", "Abre la cajuela"], correcta: 0, dato: "Es muy cómodo en tráfico pesado; se libera al pisar el acelerador." },
-    { cat: "Hyundai", pregunta: "¿Cuál de estos modelos Hyundai es un sedán compacto muy conocido?", opciones: ["Elantra", "Tucson", "Palisade"], correcta: 0, dato: "Elantra es uno de los sedanes más vendidos a nivel mundial." },
-    { cat: "Hyundai", pregunta: "¿Qué letra identifica a la división deportiva de alto desempeño de Hyundai?", opciones: ["Letra X", "Letra N", "Letra Z"], correcta: 1, dato: "La 'N' viene de Namyang y el circuito de Nürburgring." },
-
-    // Atención al cliente y proceso de taller
-    { cat: "Atención", pregunta: "¿Qué es lo primero que se debe hacer si un cliente llega molesto a recepción?", opciones: ["Interrumpirlo para justificarse", "Escucharlo con atención y empatía", "Ignorarlo"], correcta: 1, dato: "Escuchar sin interrumpir baja la tensión y permite resolver el problema." },
-    { cat: "Atención", pregunta: "Al ofrecer un adicional (ej. balatas), ¿qué ayuda más a que el cliente autorice?", opciones: ["Solo decir el precio", "Explicar el beneficio en seguridad y mostrar evidencia", "Apurarlo"], correcta: 1, dato: "La transparencia y la evidencia visual generan confianza inmediata." },
-    { cat: "Atención", pregunta: "¿Por qué es clave confirmar la hora promesa de entrega?", opciones: ["Para llenar un campo", "Porque el cliente organiza su día con base en esa hora", "No es importante"], correcta: 1, dato: "Cumplir la hora promesa es uno de los factores más valorados en satisfacción." },
-    { cat: "Atención", pregunta: "Si una refacción no llegó a tiempo y se retrasará la entrega, ¿cuándo debes avisar?", opciones: ["Cuando el cliente llegue a recogerlo", "En cuanto se detecte el retraso, antes de la hora promesa", "Al día siguiente"], correcta: 1, dato: "Avisar con anticipación evita molestias y demuestra profesionalismo." },
-    { cat: "Atención", pregunta: "¿Por qué es importante registrar el motivo real de una Venta Perdida?", opciones: ["Solo por trámite", "Para detectar faltantes de stock y oportunidades de mejora", "No sirve de nada"], correcta: 1, dato: "Esos datos permiten pedir a Refacciones las piezas que más se rechazan por falta de stock." },
-    { cat: "Atención", pregunta: "¿Qué ayuda a reducir el porcentaje de No Show en el mes?", opciones: ["No llamar al cliente", "Confirmar citas un día antes y dar seguimiento a reagendos", "Cerrar temprano"], correcta: 1, dato: "Una confirmación amable recuerda la cita y permite ajustar horarios a tiempo." },
-    { cat: "Atención", pregunta: "Al entregar la unidad, ¿qué detalle cierra con broche de oro la experiencia?", opciones: ["Dar solo las llaves", "Explicar trabajos realizados, factura y acompañar al auto", "Decir que pase a caja sin explicar"], correcta: 1, dato: "Explicar la factura y revisar el auto juntos elimina dudas y eleva el NPS." },
-    { cat: "Atención", pregunta: "¿Qué debemos evitar al explicar una falla mecánica al cliente?", opciones: ["Hablar claro", "Usar demasiados tecnicismos que lo confundan", "Mostrarle la pieza"], correcta: 1, dato: "Hablar en lenguaje sencillo genera seguridad y facilita la autorización." },
-    { cat: "Atención", pregunta: "¿Qué hace la bitácora de Sleeping Over en el tablero?", opciones: ["Borra las citas", "Lleva control diario de autos que se quedan más de un día", "Cambia el color de la tabla"], correcta: 1, dato: "Evita que una unidad en taller se quede sin seguimiento al cliente." },
-    { cat: "Atención", pregunta: "¿Qué se recomienda hacer si un cliente trae una cita pero llega 25 minutos tarde?", opciones: ["Ignorarlo", "Recibirlo con buena actitud y reagendar/ajustar tiempo de entrega", "Decirle que vuelva otro mes"], correcta: 1, dato: "Regresar su folio desde No Show y acordar nueva hora promesa salva la relación." }
-];
-// #endregion
-
-// #region 1.6 PLANTILLAS WHATSAPP
-const PLANTILLAS_WA = [
-    { titulo: "Confirmar cita", texto: "Hola, buen día. Le saludamos de Hyundai Coatzacoalcos para confirmar su cita de servicio programada para hoy. ¡Le esperamos!" },
-    { titulo: "Auto en proceso", texto: "Hola, buen día. Le informamos de Hyundai Coatzacoalcos que su unidad ya se encuentra en proceso de servicio. Cualquier novedad le mantenemos al tanto." },
-    { titulo: "Auto listo", texto: "Hola, buen día. Le informamos de Hyundai Coatzacoalcos que su unidad ya se encuentra lista para entrega. Quedamos a sus órdenes." },
-    { titulo: "Seguimiento No Show", texto: "Hola, buen día. Notamos que no pudo asistir a su cita de servicio en Hyundai Coatzacoalcos. ¿Le gustaría que la reagendemos para otro día?" }
-];
-// #endregion
-
-// #endregion
-
-// #region 2. ESTADO INTERNO, EXPRESIONES SVG Y CLIMA/NOTICIAS DE COATZACOALCOS
-
-// #region 2.1 VARIABLES DE ESTADO Y UTILIDADES
 let cfgAsesor = { id: "JARED", nombreCorto: "Asesor", companero: "EUGENIA", nombreCompaneroCorto: "Compañero" };
 let cacheCitas = {};
 let cacheHistorial = {};
 let cacheObjetivo = null;
-let climaCoatza = { temp: null, viento: 0, texto: "Coatzacoalcos, Ver.", esCalor: false, esNorte: false };
+let resumenBase = null;
+let climaCoatza = { temp: null, viento: 0, code: 0, texto: "Coatzacoalcos, Ver.", esCalor: false, esNorte: false, esLluvia: false };
 let noticiaCoatza = null;
+
 let alertaActualId = null;
 let timerCasual = null;
+let intervaloAlertas = null;
+let intervaloClima = null;
+let lepaIniciada = false;
+
+let modoExpresionActual = "";
+let estiloAvatarActual = localStorage.getItem(AVATAR_ESTILO_KEY) || "rosita";
+if (!PALETAS_LEPA[estiloAvatarActual]) estiloAvatarActual = "rosita";
+
+let contenidoPromesa = null;
+let triviaCola = [];
+let triviaActual = null;
+let triviaInicializada = false;
+let chatInicializado = false;
+let hayAlertasActivas = false;
+
+// Estado de vida en pantalla (caminar, asomarse, saludar, desaparecer)
+const vidaLepa = {
+    x: 24,
+    y: 120,
+    dir: 1, // 1 derecha, -1 izquierda
+    estado: "escondido", // escondido | asomado | caminando | saludando | alerta | panel
+    rafId: null,
+    timerVida: null,
+    timerOcultar: null,
+    hoverPausa: false,
+    paseosActivos: localStorage.getItem(PASEOS_ACTIVOS_KEY) !== "0"
+};
+
+const ui = {};
+
+function escaparHtml(str) {
+    return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+function normalizarTexto(str) {
+    return String(str || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[¿?¡!.,;:()"]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+function obtenerFechaLocalISO(fecha = new Date()) {
+    const y = fecha.getFullYear();
+    const m = String(fecha.getMonth() + 1).padStart(2, "0");
+    const d = String(fecha.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+}
+
+function obtenerFechaLocalDMY(fecha = new Date()) {
+    const d = String(fecha.getDate()).padStart(2, "0");
+    const m = String(fecha.getMonth() + 1).padStart(2, "0");
+    const y = fecha.getFullYear();
+    return `${d}/${m}/${y}`;
+}
+
+function fechaAEntero(fechaStr) {
+    const p = String(fechaStr || "").split("/");
+    if (p.length !== 3) return 0;
+    return parseInt(`${p[2].trim()}${p[1].trim().padStart(2, "0")}${p[0].trim().padStart(2, "0")}`, 10) || 0;
+}
+
+function parsearMinutosHora(horaStr) {
+    if (!horaStr || !horaStr.includes(":")) return -1;
+    const [h, m] = horaStr.split(":").map(Number);
+    if (Number.isNaN(h) || Number.isNaN(m)) return -1;
+    return h * 60 + m;
+}
 
 function obtenerLeidosHoy() {
-    const hoyKey = `lepa_leidos_${new Date().toISOString().split("T")[0]}`;
-    try { return JSON.parse(localStorage.getItem(hoyKey) || "[]"); } catch { return []; }
+    const hoy = obtenerFechaLocalISO();
+    try {
+        const raw = JSON.parse(localStorage.getItem(LEIDOS_HOY_KEY) || "null");
+        if (raw && raw.fecha === hoy && Array.isArray(raw.ids)) return raw.ids;
+    } catch { /* ignorar */ }
+    return [];
 }
 
 function marcarLeidoHoy(id) {
     if (!id) return;
-    const hoyKey = `lepa_leidos_${new Date().toISOString().split("T")[0]}`;
-    const lista = obtenerLeidosHoy();
-    if (!lista.includes(id)) {
-        lista.push(id);
-        localStorage.setItem(hoyKey, JSON.stringify(lista));
+    const hoy = obtenerFechaLocalISO();
+    const ids = obtenerLeidosHoy();
+    if (!ids.includes(id)) {
+        ids.push(id);
+        try { localStorage.setItem(LEIDOS_HOY_KEY, JSON.stringify({ fecha: hoy, ids })); } catch { /* cuota */ }
     }
 }
 
@@ -253,88 +169,547 @@ function obtenerRangoTrivia(racha) {
     if (racha >= 3) return "Técnico";
     return "Aprendiz";
 }
+
+function obtenerIniciales(nombre) {
+    const partes = String(nombre || "AS").trim().split(/\s+/).filter(Boolean);
+    if (partes.length === 0) return "AS";
+    if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+    return (partes[0][0] + partes[1][0]).toUpperCase();
+}
+
+async function copiarAlPortapapeles(texto) {
+    if (navigator.clipboard && window.isSecureContext) {
+        try {
+            await navigator.clipboard.writeText(texto);
+            return true;
+        } catch { /* intentar fallback */ }
+    }
+    try {
+        const ta = document.createElement("textarea");
+        ta.value = texto;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        return ok;
+    } catch {
+        return false;
+    }
+}
+
+function obtenerContenidoLepa() {
+    if (!contenidoPromesa) {
+        contenidoPromesa = import("./lepa-contenido.js").catch((err) => {
+            console.error("Error cargando lepa-contenido.js:", err);
+            contenidoPromesa = null;
+            return null;
+        });
+    }
+    return contenidoPromesa;
+}
 // #endregion
 
-// #region 2.2 EXPRESIONES SVG DE LEPA
-function generarSvgLepa(modo = "normal") {
-    const colorBranquias = modo === "alerta" ? "#b83227" : "#d88c9a";
-    let ojos = `<circle cx="21" cy="20" r="2.6" fill="#f5f3ec"/><circle cx="35" cy="20" r="2.6" fill="#f5f3ec"/>`;
-    let boca = `<path d="M24.5 25.5 Q28 28.5 31.5 25.5" stroke="#f5f3ec" stroke-width="2" stroke-linecap="round" fill="none"/>`;
-    let extra = "";
+// #region 2. CARICATURA AJOLOTE SVG ARTICULADA (CUERPO COMPLETO + 7 EMOCIONES)
 
-    if (modo === "calor") {
-        ojos = `<rect x="16" y="16.5" width="10" height="6.5" rx="2" fill="#f5f3ec"/><rect x="30" y="16.5" width="10" height="6.5" rx="2" fill="#f5f3ec"/><line x1="26" y1="19.5" x2="30" y2="19.5" stroke="#f5f3ec" stroke-width="1.8"/>`;
+function generarSvgLepa(modo = "normal", tam = 96, paletaId = estiloAvatarActual, cuerpoCompleto = true) {
+    const p = PALETAS_LEPA[paletaId] || PALETAS_LEPA.rosita;
+    const ink = "#3a2630";
+
+    let ojos = `
+        <g class="lepa-ojos-parpadeo">
+            <circle cx="45" cy="49" r="6.6" fill="#261921"/>
+            <circle cx="42.8" cy="46.4" r="2.5" fill="#ffffff"/>
+            <circle cx="47.3" cy="51.4" r="1.2" fill="#ffffff"/>
+            <circle cx="75" cy="49" r="6.6" fill="#261921"/>
+            <circle cx="72.8" cy="46.4" r="2.5" fill="#ffffff"/>
+            <circle cx="77.3" cy="51.4" r="1.2" fill="#ffffff"/>
+        </g>
+    `;
+
+    let boca = `<path d="M53.5 56.5 Q56.8 60.5 60 57.5 Q63.2 60.5 66.5 56.5" stroke="${ink}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
+    let extra = "";
+    let bufanda = "";
+
+    if (modo === "saludar" || modo === "exito") {
+        ojos = `
+            <path d="M39 50 Q45 43.5 51 50" stroke="#261921" stroke-width="3" stroke-linecap="round" fill="none"/>
+            <path d="M69 50 Q75 43.5 81 50" stroke="#261921" stroke-width="3" stroke-linecap="round" fill="none"/>
+        `;
+        boca = `
+            <path d="M52 55.5 Q60 65.5 68 55.5 Z" fill="#e85d75" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>
+            <ellipse cx="60" cy="60.5" rx="4.2" ry="2.2" fill="#ff9eb0"/>
+        `;
+        if (modo === "exito") {
+            extra = `
+                <path d="M98 11 L100 16 L105 18 L100 20 L98 25 L96 20 L91 18 L96 16 Z" fill="#ffb703" stroke="${ink}" stroke-width="1.2"/>
+                <circle cx="21" cy="18" r="3" fill="#256d47"/>
+            `;
+        }
     } else if (modo === "alerta") {
-        boca = `<line x1="24" y1="26.5" x2="32" y2="26.5" stroke="#f5f3ec" stroke-width="2" stroke-linecap="round"/>`;
-    } else if (modo === "exito") {
-        extra = `<circle cx="28" cy="5.5" r="2.2" fill="#256d47"/>`;
+        ojos = `
+            <circle cx="45" cy="50" r="6.8" fill="#261921"/>
+            <circle cx="43.2" cy="47.5" r="2.4" fill="#ffffff"/>
+            <circle cx="75" cy="50" r="6.8" fill="#261921"/>
+            <circle cx="73.2" cy="47.5" r="2.4" fill="#ffffff"/>
+            <path d="M37 40.5 L51 43.5" stroke="${ink}" stroke-width="2.6" stroke-linecap="round"/>
+            <path d="M83 40.5 L69 43.5" stroke="${ink}" stroke-width="2.6" stroke-linecap="round"/>
+        `;
+        boca = `<ellipse cx="60" cy="59.5" rx="4.5" ry="5.2" fill="#e85d75" stroke="${ink}" stroke-width="2.2"/>`;
+        extra = `
+            <g class="lepa-exclamacion">
+                <circle cx="98" cy="18" r="10.5" fill="#b83227" stroke="#ffffff" stroke-width="2"/>
+                <text x="98" y="22.8" text-anchor="middle" font-size="14" font-weight="900" fill="#ffffff">!</text>
+            </g>
+        `;
+    } else if (modo === "calor") {
+        ojos = `
+            <rect x="35" y="42.5" width="21" height="13.5" rx="4.5" fill="#1e1b22" stroke="${ink}" stroke-width="2"/>
+            <rect x="64" y="42.5" width="21" height="13.5" rx="4.5" fill="#1e1b22" stroke="${ink}" stroke-width="2"/>
+            <path d="M56 48 Q60 46 64 48" stroke="${ink}" stroke-width="2.4" fill="none"/>
+            <line x1="39" y1="46.5" x2="46" y2="46.5" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.65"/>
+            <line x1="68" y1="46.5" x2="75" y2="46.5" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.65"/>
+        `;
+        boca = `<path d="M53 59 Q60 64 67 58" stroke="${ink}" stroke-width="2.4" stroke-linecap="round" fill="none"/>`;
+    } else if (modo === "pensando") {
+        ojos = `
+            <circle cx="46.5" cy="47.2" r="6.2" fill="#261921"/>
+            <circle cx="48.5" cy="45" r="2.3" fill="#ffffff"/>
+            <circle cx="76.5" cy="47.2" r="6.2" fill="#261921"/>
+            <circle cx="78.5" cy="45" r="2.3" fill="#ffffff"/>
+        `;
+        boca = `<ellipse cx="62" cy="59" rx="3.2" ry="2.6" fill="${ink}"/>`;
+        extra = `
+            <circle cx="94" cy="24" r="3.4" fill="#1d4ed8" opacity="0.8"/>
+            <circle cx="103" cy="15" r="5.2" fill="#1d4ed8" opacity="0.9"/>
+        `;
+    } else if (modo === "hablando") {
+        boca = `<ellipse cx="60" cy="59" rx="5.2" ry="4" fill="#e85d75" stroke="${ink}" stroke-width="2.1"/>`;
+    } else if (modo === "norte") {
+        bufanda = `
+            <path d="M36 73 Q60 82 84 73 L82 82 Q60 90 38 82 Z" fill="#1d4ed8" stroke="${ink}" stroke-width="2"/>
+            <path d="M74 79 L87 92 L78 96 L69 83 Z" fill="#3b82f6" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>
+        `;
+        extra = `
+            <path d="M10 18 Q20 12 30 18" stroke="#1d4ed8" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+            <path d="M8 25 Q17 21 25 25" stroke="#3b82f6" stroke-width="2" fill="none" stroke-linecap="round"/>
+        `;
     }
 
+    const vista = cuerpoCompleto ? "0 0 120 128" : "6 12 108 76";
+    const alto = cuerpoCompleto ? Math.round((tam * 128) / 120) : Math.round((tam * 76) / 108);
+
+    const bloqueCuerpo = cuerpoCompleto ? `
+        <ellipse class="lepa-sombra-piso" cx="60" cy="121" rx="25" ry="5" fill="#261921" opacity="0.14"/>
+
+        <!-- Cola animada -->
+        <g class="lepa-cola">
+            <path d="M76 96 C97 96, 113 84, 113 69 C113 61, 104 62, 99 71 C95 79, 87 86, 76 87 Z" fill="${p.aleta}" stroke="${ink}" stroke-width="2.4" stroke-linejoin="round"/>
+            <path d="M77 92 C92 91, 102 83, 106 72" stroke="${p.branquia}" stroke-width="2.6" stroke-linecap="round" fill="none" opacity="0.65"/>
+        </g>
+
+        <!-- Patitas articuladas -->
+        <g class="lepa-pata-izq">
+            <ellipse cx="47" cy="112" rx="10.5" ry="8" fill="${p.sombra}" stroke="${ink}" stroke-width="2.5"/>
+            <ellipse cx="45" cy="110" rx="4" ry="2.2" fill="${p.piel}"/>
+        </g>
+        <g class="lepa-pata-der">
+            <ellipse cx="73" cy="112" rx="10.5" ry="8" fill="${p.piel}" stroke="${ink}" stroke-width="2.5"/>
+            <ellipse cx="75" cy="110" rx="4" ry="2.2" fill="${p.panza}"/>
+        </g>
+
+        <!-- Cuerpo regordete chibi -->
+        <g class="lepa-torso">
+            <path d="M35 72 C32 97, 41 112, 60 112 C79 112, 88 97, 85 72 Z" fill="${p.piel}" stroke="${ink}" stroke-width="2.6" stroke-linejoin="round"/>
+            <ellipse cx="60" cy="95" rx="16" ry="13" fill="${p.panza}"/>
+            ${bufanda}
+        </g>
+
+        <!-- Bracito izquierdo -->
+        <g class="lepa-brazo-izq">
+            <path d="M38 78 C24 81, 21 92, 30 95 C36 97, 41 91, 41 84" fill="${p.piel}" stroke="${ink}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+
+        <!-- Bracito derecho (saluda) -->
+        <g class="lepa-brazo-der">
+            <path d="M82 78 C96 81, 99 92, 90 95 C84 97, 79 91, 79 84" fill="${p.piel}" stroke="${ink}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+    ` : "";
+
     return `
-        <svg viewBox="0 0 56 44" width="38" height="30" aria-hidden="true">
-            ${extra}
-            <path d="M13 15 C5 9, 4 15, 11 18" stroke="${colorBranquias}" stroke-width="3" stroke-linecap="round" fill="none"/>
-            <path d="M11 22 C3 21, 4 27, 11 25" stroke="${colorBranquias}" stroke-width="3" stroke-linecap="round" fill="none"/>
-            <path d="M43 15 C51 9, 52 15, 45 18" stroke="${colorBranquias}" stroke-width="3" stroke-linecap="round" fill="none"/>
-            <path d="M45 22 C53 21, 52 27, 45 25" stroke="${colorBranquias}" stroke-width="3" stroke-linecap="round" fill="none"/>
-            <rect x="12" y="9" width="32" height="25" rx="12.5" fill="#181818"/>
-            ${ojos}
-            <circle cx="17.5" cy="24.5" r="2.2" fill="${colorBranquias}" opacity="0.65"/>
-            <circle cx="38.5" cy="24.5" r="2.2" fill="${colorBranquias}" opacity="0.65"/>
-            ${boca}
+        <svg class="lepa-svg-caricatura" viewBox="${vista}" width="${tam}" height="${alto}" aria-hidden="true">
+            <g class="lepa-cuerpo-wrap">
+                ${bloqueCuerpo}
+
+                <!-- Cabeza chibi con branquias plumosas -->
+                <g class="lepa-cabeza">
+                    <g class="lepa-branquias-izq">
+                        <path d="M29 36 C15 24, 10 31, 22 41" fill="${p.branquia}" stroke="${ink}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M25 46 C8 42, 7 52, 23 53" fill="${p.branquia}" stroke="${ink}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M28 57 C14 59, 15 68, 29 63" fill="${p.branquiaTip}" stroke="${ink}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+                    </g>
+                    <g class="lepa-branquias-der">
+                        <path d="M91 36 C105 24, 110 31, 98 41" fill="${p.branquia}" stroke="${ink}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M95 46 C112 42, 113 52, 97 53" fill="${p.branquia}" stroke="${ink}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M92 57 C106 59, 105 68, 91 63" fill="${p.branquiaTip}" stroke="${ink}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+                    </g>
+
+                    <!-- Cara principal -->
+                    <ellipse cx="60" cy="49" rx="35.5" ry="29.5" fill="${p.piel}" stroke="${ink}" stroke-width="2.7"/>
+                    <path d="M31 60 C39 73, 81 73, 89 60 C80 76, 40 76, 31 60 Z" fill="${p.sombra}" opacity="0.55"/>
+                    <ellipse cx="48" cy="29" rx="11" ry="4.6" fill="#ffffff" opacity="0.5" transform="rotate(-10 48 29)"/>
+
+                    <!-- Chapitas rosadas -->
+                    <ellipse cx="34" cy="56.5" rx="5.5" ry="3.2" fill="${p.mejilla}" opacity="0.72"/>
+                    <ellipse cx="86" cy="56.5" rx="5.5" ry="3.2" fill="${p.mejilla}" opacity="0.72"/>
+
+                    ${ojos}
+                    ${boca}
+                    ${extra}
+                </g>
+            </g>
         </svg>
     `;
 }
 
-function actualizarExpresionLepa(hayAlertas = false, esExito = false) {
-    const svgBox = document.getElementById("lepaAvatarSvg");
-    if (!svgBox) return;
-    let modo = "normal";
-    if (hayAlertas) modo = "alerta";
-    else if (esExito) modo = "exito";
-    else if (climaCoatza.esCalor) modo = "calor";
-    svgBox.innerHTML = generarSvgLepa(modo);
+function generarSvgOrejasLlamador(paletaId = estiloAvatarActual) {
+    const p = PALETAS_LEPA[paletaId] || PALETAS_LEPA.rosita;
+    const ink = "#3a2630";
+    return `
+        <svg viewBox="0 0 80 44" width="54" height="30" aria-hidden="true">
+            <path d="M18 24 C6 14, 4 22, 15 30" fill="${p.branquia}" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"/>
+            <path d="M62 24 C74 14, 76 22, 65 30" fill="${p.branquia}" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"/>
+            <path d="M14 44 C15 16, 65 16, 66 44 Z" fill="${p.piel}" stroke="${ink}" stroke-width="2.5"/>
+            <circle cx="30" cy="33" r="3.6" fill="#261921"/><circle cx="28.8" cy="31.7" r="1.3" fill="#ffffff"/>
+            <circle cx="50" cy="33" r="3.6" fill="#261921"/><circle cx="48.8" cy="31.7" r="1.3" fill="#ffffff"/>
+            <ellipse cx="22" cy="38" rx="3.4" ry="2" fill="${p.mejilla}" opacity="0.75"/>
+            <ellipse cx="58" cy="38" rx="3.4" ry="2" fill="${p.mejilla}" opacity="0.75"/>
+        </svg>
+    `;
+}
+
+function resolverModoExpresion(forzarModo = null) {
+    if (forzarModo) return forzarModo;
+    if (hayAlertasActivas) return "alerta";
+    if (climaCoatza.esNorte) return "norte";
+    if (climaCoatza.esCalor) return "calor";
+    return "normal";
+}
+
+function actualizarAvataresLepa(forzarModo = null, forzarRepintado = false) {
+    const modo = resolverModoExpresion(forzarModo);
+    if (!forzarRepintado && modo === modoExpresionActual) return;
+    modoExpresionActual = modo;
+
+    if (ui.personajeSvg) ui.personajeSvg.innerHTML = generarSvgLepa(modo, 94, estiloAvatarActual, true);
+    if (ui.headerAvatar) ui.headerAvatar.innerHTML = generarSvgLepa(modo, 50, estiloAvatarActual, false);
+    if (ui.llamadorSvg) ui.llamadorSvg.innerHTML = generarSvgOrejasLlamador(estiloAvatarActual);
+    if (ui.llamador) ui.llamador.classList.toggle("tiene-alerta", modo === "alerta");
+}
+
+function cambiarEstiloAvatar(nuevaPaleta) {
+    if (!PALETAS_LEPA[nuevaPaleta]) return;
+    estiloAvatarActual = nuevaPaleta;
+    try { localStorage.setItem(AVATAR_ESTILO_KEY, nuevaPaleta); } catch { /* cuota */ }
+    actualizarAvataresLepa(null, true);
+    if (ui.avatarGrid) {
+        ui.avatarGrid.querySelectorAll(".lepa-avatar-opcion").forEach(btn => {
+            btn.classList.toggle("activo", btn.dataset.estilo === nuevaPaleta);
+        });
+    }
+    if (ui.chatMensajes) {
+        ui.chatMensajes.querySelectorAll(".lepa-msg-avatar-ia").forEach(el => {
+            el.innerHTML = generarSvgLepa(el.dataset.modo || "hablando", 32, estiloAvatarActual, false);
+        });
+    }
+}
+
+// #region 2.2 MOTOR DE VIDA EN PANTALLA (CAMINAR, ASOMARSE, SALUDAR Y DESAPARECER)
+
+function aplicarTransformActor() {
+    if (!ui.actor) return;
+    ui.actor.style.transform = `translate3d(${Math.round(vidaLepa.x)}px, ${Math.round(vidaLepa.y)}px, 0)`;
+    if (ui.personaje) {
+        ui.personaje.classList.toggle("mirando-izq", vidaLepa.dir < 0);
+    }
+    if (ui.globo && !ui.globo.classList.contains("oculto")) {
+        ajustarPosicionGlobo();
+    }
+}
+
+function ajustarPosicionGlobo() {
+    if (!ui.globo) return;
+    const vw = window.innerWidth || 1200;
+    const centroLepa = vidaLepa.x + 47;
+    const anchoGlobo = ui.globo.offsetWidth || 300;
+    let offset = -(anchoGlobo / 2) + 47;
+    const bordeIzq = vidaLepa.x + offset;
+    const bordeDer = bordeIzq + anchoGlobo;
+
+    if (bordeIzq < 14) offset += (14 - bordeIzq);
+    if (bordeDer > vw - 14) offset -= (bordeDer - (vw - 14));
+    ui.globo.style.left = `${Math.round(offset)}px`;
+    const flechaX = Math.max(20, Math.min(anchoGlobo - 24, centroLepa - (vidaLepa.x + offset)));
+    ui.globo.style.setProperty("--lepa-cola-x", `${Math.round(flechaX)}px`);
+}
+
+function fijarEstadoMascota(estado) {
+    vidaLepa.estado = estado;
+    if (!ui.personaje || !ui.actor) return;
+    ui.personaje.classList.remove("caminando", "saludando", "asomado", "saltando", "escondido");
+    if (estado !== "idle" && estado !== "panel") {
+        ui.personaje.classList.add(estado);
+    }
+    if (ui.llamador) {
+        const estaOculto = estado === "escondido";
+        ui.llamador.classList.toggle("visible", estaOculto);
+    }
+}
+
+function detenerAnimacionVida() {
+    if (vidaLepa.rafId) {
+        cancelAnimationFrame(vidaLepa.rafId);
+        vidaLepa.rafId = null;
+    }
+    if (vidaLepa.timerOcultar) {
+        clearTimeout(vidaLepa.timerOcultar);
+        vidaLepa.timerOcultar = null;
+    }
+}
+
+function esconderLepaSuave() {
+    if (ui.panel && !ui.panel.classList.contains("oculto")) return;
+    if (ui.globo && !ui.globo.classList.contains("oculto")) return;
+    detenerAnimacionVida();
+    if (ui.actor) ui.actor.classList.add("transicion-suave");
+    vidaLepa.y = 126;
+    aplicarTransformActor();
+    fijarEstadoMascota("escondido");
+}
+
+function traerLepaParaHablar(esUrgente = false) {
+    detenerAnimacionVida();
+    const vw = window.innerWidth || 1200;
+    const estabaFuera = vidaLepa.estado === "escondido" || vidaLepa.x < 10 || vidaLepa.x > vw - 120;
+
+    if (estabaFuera) {
+        if (ui.actor) ui.actor.classList.remove("transicion-suave");
+        vidaLepa.x = 22;
+        vidaLepa.y = 122;
+        vidaLepa.dir = 1;
+        aplicarTransformActor();
+        void ui.actor?.offsetWidth;
+    }
+
+    if (ui.actor) ui.actor.classList.add("transicion-suave");
+    vidaLepa.y = 0;
+    vidaLepa.dir = 1;
+    aplicarTransformActor();
+    fijarEstadoMascota(esUrgente ? "saltando" : "saludando");
+    actualizarAvataresLepa(esUrgente ? "alerta" : "saludar", true);
+}
+
+function ejecutarAsomarseYSaludar(conMiniSaludo = false) {
+    if (document.hidden || (ui.panel && !ui.panel.classList.contains("oculto"))) return;
+    if (ui.globo && !ui.globo.classList.contains("oculto")) return;
+
+    detenerAnimacionVida();
+    const vw = window.innerWidth || 1200;
+    const xRandom = Math.max(40, Math.min(vw - 150, Math.round(60 + Math.random() * Math.max(120, vw - 240))));
+
+    if (ui.actor) ui.actor.classList.remove("transicion-suave");
+    vidaLepa.x = xRandom;
+    vidaLepa.y = 122;
+    vidaLepa.dir = xRandom > vw * 0.55 ? -1 : 1;
+    aplicarTransformActor();
+    void ui.actor?.offsetWidth;
+
+    if (ui.actor) ui.actor.classList.add("transicion-suave");
+    vidaLepa.y = 30; // Se asoma sobre el riel mostrando cabecita y manita
+    aplicarTransformActor();
+    fijarEstadoMascota("saludando");
+    actualizarAvataresLepa("saludar", true);
+
+    if (conMiniSaludo && !estaEnSilencio()) {
+        const saluditos = [
+            `¡Qué onda, ${escaparHtml(cfgAsesor.nombreCorto)}! 👋 Aquí ando al tiro.`,
+            `¡Ey ${escaparHtml(cfgAsesor.nombreCorto)}! Solo pasé a saludar 😊`,
+            `¿Todo bien por acá, ${escaparHtml(cfgAsesor.nombreCorto)}? Si ocupas algo, pícame 👋`
+        ];
+        mostrarBurbuja(saluditos[Math.floor(Math.random() * saluditos.length)], null, false, false);
+    }
+
+    vidaLepa.timerOcultar = setTimeout(() => {
+        if (vidaLepa.hoverPausa || (ui.panel && !ui.panel.classList.contains("oculto"))) return;
+        if (ui.globo && !alertaActualId) ui.globo.classList.add("oculto");
+        actualizarAvataresLepa();
+        esconderLepaSuave();
+    }, conMiniSaludo ? 5200 : 3800);
+}
+
+function ejecutarPaseoCaminando() {
+    if (document.hidden || (ui.panel && !ui.panel.classList.contains("oculto"))) return;
+    if (ui.globo && !ui.globo.classList.contains("oculto")) return;
+
+    detenerAnimacionVida();
+    const vw = window.innerWidth || 1200;
+    const desdeIzq = Math.random() < 0.6;
+    const inicioX = desdeIzq ? -105 : vw + 12;
+    const finX = desdeIzq ? vw + 24 : -115;
+    const pausaX = Math.round(vw * (0.25 + Math.random() * 0.45));
+    const hacePausa = Math.random() < 0.65;
+    let yaPauso = false;
+
+    if (ui.actor) ui.actor.classList.remove("transicion-suave");
+    vidaLepa.x = inicioX;
+    vidaLepa.y = 0;
+    vidaLepa.dir = desdeIzq ? 1 : -1;
+    aplicarTransformActor();
+    fijarEstadoMascota("caminando");
+    actualizarAvataresLepa("normal", true);
+
+    const velocidadPxSeg = 58;
+    let ultimoTs = performance.now();
+
+    const paso = (ahoraTs) => {
+        if (document.hidden || (ui.panel && !ui.panel.classList.contains("oculto"))) {
+            detenerAnimacionVida();
+            return;
+        }
+        const dt = Math.min(0.05, (ahoraTs - ultimoTs) / 1000);
+        ultimoTs = ahoraTs;
+
+        if (vidaLepa.hoverPausa) {
+            vidaLepa.rafId = requestAnimationFrame(paso);
+            return;
+        }
+
+        vidaLepa.x += vidaLepa.dir * velocidadPxSeg * dt;
+        aplicarTransformActor();
+
+        // Pausa simpática en medio del paseo para saludar
+        if (hacePausa && !yaPauso && ((desdeIzq && vidaLepa.x >= pausaX) || (!desdeIzq && vidaLepa.x <= pausaX))) {
+            yaPauso = true;
+            vidaLepa.rafId = null;
+            fijarEstadoMascota("saludando");
+            actualizarAvataresLepa("saludar", true);
+            vidaLepa.timerOcultar = setTimeout(() => {
+                if (ui.panel && !ui.panel.classList.contains("oculto")) return;
+                if (ui.globo && !ui.globo.classList.contains("oculto")) return;
+                fijarEstadoMascota("caminando");
+                actualizarAvataresLepa("normal", true);
+                ultimoTs = performance.now();
+                vidaLepa.rafId = requestAnimationFrame(paso);
+            }, 2600);
+            return;
+        }
+
+        const termino = desdeIzq ? vidaLepa.x >= finX : vidaLepa.x <= finX;
+        if (termino) {
+            detenerAnimacionVida();
+            vidaLepa.y = 126;
+            aplicarTransformActor();
+            fijarEstadoMascota("escondido");
+            return;
+        }
+
+        vidaLepa.rafId = requestAnimationFrame(paso);
+    };
+
+    vidaLepa.rafId = requestAnimationFrame(paso);
+}
+
+function programarSiguienteAparicionVida() {
+    if (vidaLepa.timerVida) clearTimeout(vidaLepa.timerVida);
+    const segs = 32 + Math.random() * 38; // Entre 32 y 70 segundos
+    vidaLepa.timerVida = setTimeout(() => {
+        if (vidaLepa.paseosActivos && !document.hidden && ui.panel?.classList.contains("oculto") && ui.globo?.classList.contains("oculto")) {
+            if (Math.random() < 0.55) {
+                ejecutarPaseoCaminando();
+            } else {
+                ejecutarAsomarseYSaludar(Math.random() < 0.35);
+            }
+        }
+        programarSiguienteAparicionVida();
+    }, segs * 1000);
 }
 // #endregion
+// #endregion
 
-// #region 2.3 CLIMA Y NOTICIAS DE COATZACOALCOS
-async function consultarClimaCoatza() {
+// #region 3. CLIMA Y NOTICIAS DE COATZACOALCOS (CON CACHÉ TTL)
+
+function leerCacheTTL(key, ttlMs) {
+    try {
+        const raw = JSON.parse(localStorage.getItem(key) || "null");
+        if (raw && raw.ts && (Date.now() - raw.ts) < ttlMs) return raw.data;
+    } catch { /* ignorar */ }
+    return null;
+}
+
+function guardarCacheTTL(key, data) {
+    try { localStorage.setItem(key, JSON.stringify({ ts: Date.now(), data })); } catch { /* cuota */ }
+}
+
+async function consultarClimaCoatza(forzarRed = false) {
+    if (!forzarRed) {
+        const cached = leerCacheTTL(CACHE_CLIMA_KEY, 40 * 60 * 1000);
+        if (cached) {
+            climaCoatza = cached;
+            actualizarAvataresLepa();
+            if (ui.subClima) ui.subClima.innerText = climaCoatza.texto;
+            return;
+        }
+    }
     try {
         const res = await fetch("https://api.open-meteo.com/v1/forecast?latitude=18.1345&longitude=-94.4590&current_weather=true");
+        if (!res.ok) return;
         const data = await res.json();
-        if (data && data.current_weather) {
+        if (data?.current_weather) {
             const temp = Math.round(data.current_weather.temperature);
             const viento = Math.round(data.current_weather.windspeed || 0);
-            const code = data.current_weather.weathercode;
-            climaCoatza.temp = temp;
-            climaCoatza.viento = viento;
-            climaCoatza.esCalor = temp >= 31;
-            climaCoatza.esNorte = viento >= 35;
+            const code = Number(data.current_weather.weathercode || 0);
+            const esNorte = viento >= 35;
+            const esLluvia = code >= 51;
+            const esCalor = temp >= 31;
 
-            if (viento >= 35) {
-                climaCoatza.texto = `¡Norte en Coatza! ${temp}°C · Viento ${viento} km/h. Precaución al abrir puertas en recepción.`;
-            } else if (code >= 51) {
-                climaCoatza.texto = `Lluvia en Coatza (${temp}°C): buen momento para ofrecer limpiaparabrisas y revisión de llantas.`;
-            } else if (temp >= 31) {
-                climaCoatza.texto = `Calor en Coatza (${temp}°C): ofrece agua fría al cliente y revisa su filtro de A/C.`;
-            } else {
-                climaCoatza.texto = `Coatzacoalcos ${temp}°C · Viento ${viento} km/h. Excelente clima para entregas a tiempo.`;
+            let texto = `Coatzacoalcos ${temp}°C · Viento ${viento} km/h. Excelente clima para entregas a tiempo.`;
+            if (esNorte) {
+                texto = `¡Norte en Coatza! ${temp}°C · Viento ${viento} km/h. Precaución al abrir puertas en recepción.`;
+            } else if (esLluvia) {
+                texto = `Lluvia en Coatza (${temp}°C): buen momento para ofrecer limpiaparabrisas y revisión de llantas.`;
+            } else if (esCalor) {
+                texto = `Calor en Coatza (${temp}°C): ofrece agua fría al cliente y revisa su filtro de A/C.`;
             }
-            actualizarExpresionLepa(false);
+
+            climaCoatza = { temp, viento, code, texto, esCalor, esNorte, esLluvia };
+            guardarCacheTTL(CACHE_CLIMA_KEY, climaCoatza);
+            actualizarAvataresLepa();
+            if (ui.subClima) ui.subClima.innerText = climaCoatza.texto;
         }
     } catch {
-        climaCoatza.texto = "Coatzacoalcos, Ver.";
+        // mantener valor actual
     }
 }
 
 async function consultarNoticiaCoatza() {
+    const cached = leerCacheTTL(CACHE_NOTICIA_KEY, 2 * 60 * 60 * 1000);
+    if (cached) {
+        noticiaCoatza = cached;
+        return;
+    }
     try {
         const rss = encodeURIComponent("https://news.google.com/rss/search?q=Coatzacoalcos&hl=es-419&gl=MX&ceid=MX:es-419");
         const res = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${rss}`);
+        if (!res.ok) return;
         const data = await res.json();
         if (data && Array.isArray(data.items) && data.items.length > 0) {
             const item = data.items[0];
-            noticiaCoatza = { titulo: item.title, link: item.link };
+            const linkSeguro = typeof item.link === "string" && /^https?:\/\//i.test(item.link) ? item.link : "";
+            if (item.title && linkSeguro) {
+                noticiaCoatza = { titulo: String(item.title), link: linkSeguro };
+                guardarCacheTTL(CACHE_NOTICIA_KEY, noticiaCoatza);
+            }
         }
     } catch {
         noticiaCoatza = null;
@@ -342,340 +717,1184 @@ async function consultarNoticiaCoatza() {
 }
 // #endregion
 
+// #region 4. MOTOR OPERATIVO MEMOIZADO (UNA SOLA PASADA O(N))
+
+function tieneCotizacionActiva(vin, fechaCita = "", modo = "dia") {
+    return typeof window.tieneCotizacionVin === "function" && window.tieneCotizacionVin(vin, fechaCita, modo);
+}
+
+function recalcularResumenBase() {
+    const citasValores = Object.values(cacheCitas);
+    let maxDateInt = 0;
+    let maxDateStr = "";
+
+    for (let i = 0; i < citasValores.length; i++) {
+        const c = citasValores[i];
+        if (!c || !c.Fecha) continue;
+        const v = fechaAEntero(c.Fecha);
+        if (v > maxDateInt) {
+            maxDateInt = v;
+            maxDateStr = c.Fecha;
+        }
+    }
+
+    if (!maxDateStr) {
+        resumenBase = null;
+        return null;
+    }
+
+    const esControlCitas = !cfgAsesor.id;
+    const idAsesor = String(cfgAsesor.id || "").toUpperCase();
+    const idComp = String(cfgAsesor.companero || "").toUpperCase();
+    const partesMax = maxDateStr.split("/");
+    const mesActual = partesMax.length === 3 ? `${partesMax[1].padStart(2, "0")}/${partesMax[2]}` : "";
+    const hoyInt = fechaAEntero(obtenerFechaLocalDMY());
+    const esHoyReal = maxDateInt === hoyInt;
+    const ahoraMs = Date.now();
+
+    const misHoy = [];
+    const misHoyPendientes = [];
+    const citasConCotizacionHoy = [];
+    const compHoy = [];
+    const sleepingSinBitacora = [];
+    const noShowIncompletos = [];
+    const indiceFolios = new Map();
+
+    let misMesTotal = 0;
+    let noShowMes = 0;
+    let asisHoy = 0;
+    let compAsis = 0;
+
+    for (let i = 0; i < citasValores.length; i++) {
+        const c = citasValores[i];
+        if (!c || !c.Fecha) continue;
+
+        if (c.Folio) indiceFolios.set(String(c.Folio).trim(), c);
+
+        const aseUpper = String(c.Asesor || "").toUpperCase();
+        const esMia = esControlCitas || aseUpper.includes(idAsesor);
+        const fechaInt = fechaAEntero(c.Fecha);
+        const esFechaMax = fechaInt === maxDateInt;
+
+        const p = String(c.Fecha).split("/");
+        const esMismoMes = p.length === 3 && `${p[1].padStart(2, "0")}/${p[2]}` === mesActual;
+
+        if (esMia && esFechaMax) {
+            misHoy.push(c);
+            if (c.asistio === "Sí") asisHoy++;
+            if (!c.oculto && !c.asistio) {
+                misHoyPendientes.push({ cita: c, minsCita: parsearMinutosHora(c.Hora) });
+            }
+            if (!c.oculto && c.asistio !== "No" && tieneCotizacionActiva(c.VIN, c.Fecha, "dia")) {
+                citasConCotizacionHoy.push(c);
+            }
+        }
+
+        if (esMia && esMismoMes) {
+            misMesTotal++;
+            if (c.asistio === "No") {
+                noShowMes++;
+                if (esControlCitas && !c.oculto && (!c.motivo || !c.reagendo || (c.reagendo === "Sí" && !c.fechaReagendo))) {
+                    noShowIncompletos.push(c);
+                }
+            }
+        }
+
+        if (!esControlCitas && idComp && aseUpper.includes(idComp) && esFechaMax) {
+            compHoy.push(c);
+            if (c.asistio === "Sí") compAsis++;
+        }
+
+        if (!esControlCitas && !c.oculto && c.asistio !== "No" && !esFechaMax && esMia) {
+            if (!c.ultimo_seguimiento_ts || (ahoraMs - c.ultimo_seguimiento_ts) > 86400000) {
+                sleepingSinBitacora.push(c);
+            }
+        }
+    }
+
+    let vpMes = 0;
+    if (!esControlCitas) {
+        const histVals = Object.values(cacheHistorial);
+        for (let i = 0; i < histVals.length; i++) {
+            const h = histVals[i];
+            if (!h || !h.Fecha || !Array.isArray(h.venta_perdida_array) || h.venta_perdida_array.length === 0) continue;
+            if (!String(h.Asesor || "").toUpperCase().includes(idAsesor)) continue;
+            const ph = String(h.Fecha).split("/");
+            if (ph.length === 3 && `${ph[1].padStart(2, "0")}/${ph[2]}` === mesActual) vpMes++;
+        }
+    }
+
+    const pctNoShowMes = misMesTotal > 0 ? ((noShowMes / misMesTotal) * 100).toFixed(1) : "0.0";
+
+    resumenBase = {
+        esControlCitas,
+        maxDateStr,
+        mesActual,
+        esHoyReal,
+        misHoy,
+        misHoyPendientes,
+        citasConCotizacionHoy,
+        asisHoy,
+        compHoy,
+        compAsis,
+        sleepingSinBitacora,
+        noShowIncompletos,
+        noShowMes,
+        misMesTotal,
+        pctNoShowMes,
+        vpMes,
+        indiceFolios
+    };
+    return resumenBase;
+}
+
+function obtenerRetrasadasAhora() {
+    if (!resumenBase || !resumenBase.esHoyReal) return [];
+    const ahora = new Date();
+    const minsAhora = ahora.getHours() * 60 + ahora.getMinutes();
+    const retrasadas = [];
+    for (let i = 0; i < resumenBase.misHoyPendientes.length; i++) {
+        const item = resumenBase.misHoyPendientes[i];
+        if (item.minsCita >= 0 && (minsAhora - item.minsCita) >= 20) {
+            retrasadas.push({ cita: item.cita, minutos: minsAhora - item.minsCita });
+        }
+    }
+    return retrasadas;
+}
 // #endregion
 
-// #region 3. INTERFAZ INFERIOR IZQUIERDA (AVATAR + BURBUJA + PANEL CON 3 PESTAÑAS)
+// #region 5. CEREBRO CONVERSACIONAL DE LEPA IA (ORIENTA Y APORTA EN VIVO)
 
-// #region 3.1 CONSTRUCCIÓN DEL DOM Y EVENTOS
+function calcularDiasRestantesMes() {
+    const hoy = new Date();
+    const ultimoDia = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).getDate();
+    let habiles = 0;
+    for (let d = hoy.getDate(); d <= ultimoDia; d++) {
+        const diaSem = new Date(hoy.getFullYear(), hoy.getMonth(), d).getDay();
+        if (diaSem !== 0) habiles++; // Lunes a sábado
+    }
+    return Math.max(1, habiles);
+}
+
+function buscarCitaEnTablero(textoNorm, textoOriginal) {
+    if (!resumenBase) return null;
+
+    // 1. Buscar por número de folio (5 o más dígitos)
+    const matchFolio = textoOriginal.match(/\b(\d{4,8})\b/);
+    if (matchFolio) {
+        const folio = matchFolio[1];
+        if (resumenBase.indiceFolios.has(folio)) {
+            return resumenBase.indiceFolios.get(folio);
+        }
+    }
+
+    // 2. Buscar por placas o nombre de cliente en citas de hoy / recientes
+    if (textoNorm.length >= 4) {
+        const palabras = textoNorm.split(" ").filter(w => w.length >= 4 && !["folio", "cliente", "auto", "carro", "placas", "buscar", "busca", "quien", "tiene", "como", "esta"].includes(w));
+        if (palabras.length > 0) {
+            for (const c of resumenBase.misHoy) {
+                const hay = normalizarTexto(`${c.Cliente || ""} ${c.Placas || ""} ${c.VIN || ""}`);
+                if (palabras.some(p => hay.includes(p))) return c;
+            }
+        }
+    }
+    return null;
+}
+
+function formatearFichaCita(cita) {
+    const tieneCot = tieneCotizacionActiva(cita.VIN, cita.Fecha, "dia");
+    const cot = tieneCot && typeof window.obtenerCotizacionPorVin === "function"
+        ? window.obtenerCotizacionPorVin(cita.VIN, cita.Fecha, "dia")
+        : null;
+    const totalCot = cot?.totales?.total ? ` (${FMT_MXN_DEC.format(cot.totales.total)})` : "";
+    const sol = cita.solicitud_asesor;
+    const solTxt = sol && !sol.revisada
+        ? `<br>• Solicitud pendiente 📌: <strong style="color:var(--color-error);">${escaparHtml(sol.texto)}</strong>`
+        : "";
+
+    return {
+        modo: "hablando",
+        html: `
+            <strong>Aquí está lo del Folio ${escaparHtml(cita.Folio)}</strong><br>
+            • Cliente: <strong>${escaparHtml(cita.Cliente || "Sin nombre")}</strong><br>
+            • Auto: ${escaparHtml(cita.Vehiculo || "—")} · Placas: <strong>${escaparHtml(cita.Placas || "S/P")}</strong><br>
+            • Cita: ${escaparHtml(cita.Fecha)} a las <strong>${escaparHtml(cita.Hora || "—")}</strong><br>
+            • Servicio: ${escaparHtml(cita.Servicio || "—")}<br>
+            • Asistencia: <strong>${escaparHtml(cita.asistio || "Pendiente")}</strong> · Calif: ${escaparHtml(cita.calif || "Sin calificar")}<br>
+            • Presupuesto del día: ${tieneCot ? `<strong style="color:var(--color-ok);">Sí, ya está listo${escaparHtml(totalCot)}</strong>` : "Todavía sin cotización hoy"}${solTxt}
+        `
+    };
+}
+
+function evaluarCalculoIVA(textoNorm) {
+    const pideSinIva = /\b(sin iva|quitar iva|desglosar|desglose|neto)\b/.test(textoNorm);
+    const pideConIva = /\b(iva|mas iva|con iva|impuesto|calcular|calcula)\b/.test(textoNorm);
+    if (!pideSinIva && !pideConIva) return null;
+
+    const matchNum = textoNorm.replace(/,/g, "").match(/(\d+(?:\.\d+)?)/);
+    if (!matchNum) return null;
+    const monto = parseFloat(matchNum[1]);
+    if (Number.isNaN(monto) || monto <= 0) return null;
+
+    if (pideSinIva) {
+        const sub = monto / 1.16;
+        const iva = monto - sub;
+        return {
+            modo: "hablando",
+            html: `
+                <strong>Desglose de IVA (16%)</strong><br>
+                • Total ingresado: <strong>${FMT_MXN_DEC.format(monto)}</strong><br>
+                • Subtotal sin IVA: <strong>${FMT_MXN_DEC.format(sub)}</strong><br>
+                • IVA (16%): ${FMT_MXN_DEC.format(iva)}
+            `
+        };
+    }
+
+    const iva = monto * 0.16;
+    const total = monto + iva;
+    return {
+        modo: "hablando",
+        html: `
+            <strong>Cálculo rápido (+16% IVA)</strong><br>
+            • Subtotal: ${FMT_MXN_DEC.format(monto)}<br>
+            • IVA (16%): ${FMT_MXN_DEC.format(iva)}<br>
+            • <strong>Total con IVA: ${FMT_MXN_DEC.format(total)}</strong>
+        `
+    };
+}
+
+async function responderPreguntaIA(textoOriginal) {
+    const q = normalizarTexto(textoOriginal);
+    const contenido = await obtenerContenidoLepa();
+    const res = resumenBase;
+    const retrasadas = obtenerRetrasadasAhora();
+    const nombre = escaparHtml(cfgAsesor.nombreCorto);
+
+    // 1. Cálculo de IVA / Desglose en lenguaje natural
+    const calcIva = evaluarCalculoIVA(q);
+    if (calcIva) return calcIva;
+
+    // 2. Búsqueda explícita de folio o cliente
+    if (/\b(folio|buscar|busca|placas|estatus de|como va el cliente)\b/.test(q) || /^\d{4,8}$/.test(q)) {
+        const cita = buscarCitaEnTablero(q, textoOriginal);
+        if (cita) return formatearFichaCita(cita);
+        if (/^\d{4,8}$/.test(q)) {
+            return {
+                modo: "pensando",
+                html: `No encontré el folio <strong>${escaparHtml(q)}</strong> en las citas cargadas actualmente. Verifica el número o revisa si ya fue entregado.`
+            };
+        }
+    }
+
+    // 3. Cotizaciones / Presupuestos de Refacciones disponibles hoy
+    if (/\b(cotizacion|cotizaciones|presupuesto|presupuestos|refacciones|llave|quien tiene)\b/.test(q)) {
+        if (!res) return { modo: "normal", html: "Dame unos segunditos, todavía estoy cargando tus citas del tablero." };
+        const lista = res.citasConCotizacionHoy;
+        if (lista.length === 0) {
+            return {
+                modo: "normal",
+                html: `Ahorita todavía no veo cotizaciones del día cargadas en Refacciones, ${nombre}. Apenas suban una nueva, te prendo el ícono 🔧 en la fila y te paso el pitazo.`
+            };
+        }
+        const items = lista.slice(0, 6).map(c => {
+            const cot = typeof window.obtenerCotizacionPorVin === "function" ? window.obtenerCotizacionPorVin(c.VIN, c.Fecha, "dia") : null;
+            const totalTxt = cot?.totales?.total ? ` · <strong>${FMT_MXN.format(cot.totales.total)}</strong>` : "";
+            return `• Folio <strong>${escaparHtml(c.Folio)}</strong> (${escaparHtml(c.Cliente || c.Vehiculo)})${totalTxt}`;
+        }).join("<br>");
+        return {
+            modo: "exito",
+            html: `
+                <strong>¡Oye, ya tienes ${lista.length} cotización(es) del día listas 🔧!</strong><br>
+                ${items}<br>
+                <span class="lepa-ia-nota">Tip de compa: échales un ojo antes de recibir al cliente para llegar bien filoso a presentar el presupuesto.</span>
+            `
+        };
+    }
+
+    // 4. Retrasos / quién va tarde
+    if (/\b(tarde|retraso|retrasad|sin llegar|falta de llegar|faltan|pendientes de llegar)\b/.test(q)) {
+        if (!res) return { modo: "normal", html: "Todavía no veo citas cargadas en tu tablero." };
+        if (retrasadas.length === 0) {
+            const pend = res.misHoyPendientes.length;
+            return {
+                modo: "exito",
+                html: pend > 0
+                    ? `¡Todo tranquilo por acá, ${nombre}! Nadie va retrasado ahorita; solo te faltan <strong>${pend}</strong> cita(s) que llegan más al rato.`
+                    : `¡Qué joya, ${nombre}! No traes ni un solo retraso hoy, todo en orden.`
+            };
+        }
+        const items = retrasadas.slice(0, 5).map(r =>
+            `• Folio <strong>${escaparHtml(r.cita.Folio)}</strong> · ${escaparHtml(r.cita.Cliente || "Cliente")} (${escaparHtml(r.cita.Hora)}, ya lleva +${r.minutos} min)`
+        ).join("<br>");
+        return {
+            modo: "alerta",
+            html: `
+                <strong>¡Ojo, ${nombre}! Estos ya se pasaron más de 20 min sin llegar:</strong><br>
+                ${items}<br>
+                <span class="lepa-ia-nota">Mándales un WhatsApp rapidito para ver si vienen en camino y rescatarlos antes de que sean No Show.</span>
+            `,
+            waTexto: PLANTILLAS_WA_BASE[0].texto
+        };
+    }
+
+    // 5. Sleeping Over / bitácora
+    if (/\b(sleeping|bitacora|rezagad|quedaron|ayer|dias anteriores)\b/.test(q)) {
+        if (!res) return { modo: "normal", html: "Aún no tengo datos del tablero cargados." };
+        if (res.esControlCitas) {
+            return { modo: "hablando", html: "En Control de Citas puedes ver todas las unidades de días anteriores en la pestaña <strong>Sleeping Over</strong> para coordinar seguimiento con los asesores." };
+        }
+        const sl = res.sleepingSinBitacora;
+        if (sl.length === 0) {
+            return { modo: "exito", html: `¡Muy bien, ${nombre}! Todos tus autos en <strong>Sleeping Over</strong> tienen seguimiento al día.` };
+        }
+        const items = sl.slice(0, 5).map(c => `• Folio <strong>${escaparHtml(c.Folio)}</strong> · ${escaparHtml(c.Cliente || c.Vehiculo)} (${escaparHtml(c.Fecha)})`).join("<br>");
+        return {
+            modo: "alerta",
+            html: `
+                <strong>Tienes ${sl.length} unidad(es) en Sleeping Over sin bitácora hoy:</strong><br>
+                ${items}<br>
+                <span class="lepa-ia-nota">Consejo: actualiza la bitácora antes de las 5:00 PM y avisa al cliente el estatus real para proteger tu calificación.</span>
+            `
+        };
+    }
+
+    // 6. Meta, Objetivos, Comisiones, Wurth, Paquete Oro
+    if (/\b(meta|objetivo|comision|comisiones|alcance|cuanto me falta|cuanto llevo|wurth|paquete oro|kits|eficiencia|dinero ganado)\b/.test(q)) {
+        if (res?.esControlCitas) {
+            return {
+                modo: "hablando",
+                html: `En <strong>Control de Citas</strong> tu meta principal es mantener el <strong>No Show ≤ 5%</strong>. Actualmente el mes va en <strong>${res.pctNoShowMes}%</strong> (${res.noShowMes} de ${res.misMesTotal} citas).`
+            };
+        }
+        if (!cacheObjetivo) {
+            return { modo: "pensando", html: "Todavía no llegan los datos de <strong>Objetivos/Comisiones</strong> del mes. Entra al apartado <em>Objetivo</em> o espera unos segundos a que sincronice." };
+        }
+        const diasHab = calcularDiasRestantesMes();
+        const ventaDiaria = cacheObjetivo.faltante > 0 ? Math.ceil(cacheObjetivo.faltante / diasHab) : 0;
+        const consejos = [];
+        if (cacheObjetivo.pctPaqueteOro < 50) consejos.push("ofrece <strong>aceite sintético 5W30</strong> en los mantenimientos de hoy para subir Paquete Oro");
+        if (cacheObjetivo.pctWurth < 60) consejos.push("suma <strong>kits Wurth</strong> en servicios preventivos (cada kit suma directo a tu bono)");
+        if (res?.citasConCotizacionHoy?.length > 0) consejos.push(`tienes <strong>${res.citasConCotizacionHoy.length} auto(s) hoy con presupuesto listo 🔧</strong> — enfócate en autorizarlos`);
+
+        return {
+            modo: cacheObjetivo.faltante === 0 ? "exito" : "hablando",
+            html: `
+                <strong>Diagnóstico de tu Meta · ${nombre}</strong><br>
+                • Alcance actual: <strong>${cacheObjetivo.alcance.toFixed(1)}%</strong> (${FMT_MXN.format(cacheObjetivo.venta)} / ${FMT_MXN.format(cacheObjetivo.objetivo)})<br>
+                • Faltante: <strong style="color:${cacheObjetivo.faltante === 0 ? "var(--color-ok)" : "var(--color-error)"};">${FMT_MXN.format(cacheObjetivo.faltante)}</strong>${ventaDiaria > 0 ? ` (~${FMT_MXN.format(ventaDiaria)}/día en ${diasHab} días hábiles)` : " ¡Meta superada!"}<br>
+                • Comisión estimada: <strong style="color:var(--color-ok);">${FMT_MXN.format(cacheObjetivo.comisionTotal)}</strong> (Sábana ${FMT_MXN.format(cacheObjetivo.comisionSabana)} + Wurth ${FMT_MXN.format(cacheObjetivo.bonoWurth)})<br>
+                • Eficiencia Wurth: <strong>${cacheObjetivo.pctWurth.toFixed(0)}%</strong> (${cacheObjetivo.totalKits} kits) · Paquete Oro: <strong>${cacheObjetivo.pctPaqueteOro.toFixed(0)}%</strong>
+                ${consejos.length > 0 ? `<br><span class="lepa-ia-nota">Plan de acción: ${consejos.join("; ")}.</span>` : ""}
+            `
+        };
+    }
+
+    // 7. No Show
+    if (/\b(no show|noshow|inasistencia|no asistio|cancelacion|amarilla|amarillas)\b/.test(q)) {
+        if (!res) return { modo: "normal", html: "Aún no hay datos de citas cargados." };
+        const pct = parseFloat(res.pctNoShowMes);
+        const alerta = pct > 5;
+        let extra = "";
+        if (res.esControlCitas && res.noShowIncompletos.length > 0) {
+            extra = `<br>• Tienes <strong>${res.noShowIncompletos.length} fila(s) amarilla(s)</strong> sin motivo o fecha de reagendo.`;
+        }
+        return {
+            modo: alerta ? "alerta" : "exito",
+            html: `
+                <strong>Análisis de No Show (${res.mesActual})</strong><br>
+                • Acumulado: <strong>${res.noShowMes} citas (${res.pctNoShowMes}%)</strong> · Meta ≤ 5%${extra}<br>
+                <span class="lepa-ia-nota">Tip: confirmar 24 h antes por WhatsApp y contactar a los 15 min de retraso reduce hasta 40% los No Show.</span>
+            `,
+            waTexto: PLANTILLAS_WA_BASE[5].texto
+        };
+    }
+
+    // 8. Resumen operativo / Cómo voy hoy / Prioridades / Qué hago
+    if (/\b(como voy|resumen|prioridad|prioridades|pendiente|pendientes|que hago|que me falta|agenda|hoy|tablero)\b/.test(q)) {
+        if (!res) return { modo: "normal", html: "Aún estoy esperando la sincronización de citas con Firebase." };
+        const pasos = [];
+        if (retrasadas.length > 0) pasos.push(`1. Atender <strong>${retrasadas.length} retraso(s) +20m</strong> (Folio ${escaparHtml(retrasadas[0].cita.Folio)}).`);
+        if (res.esControlCitas && res.noShowIncompletos.length > 0) pasos.push(`• Completar <strong>${res.noShowIncompletos.length} fila(s) amarilla(s)</strong> en No Show.`);
+        if (!res.esControlCitas && res.citasConCotizacionHoy.length > 0) pasos.push(`• Revisar <strong>${res.citasConCotizacionHoy.length} cotización(es) lista(s) 🔧</strong> de hoy para cierre adicional.`);
+        if (!res.esControlCitas && res.sleepingSinBitacora.length > 0) pasos.push(`• Actualizar bitácora de <strong>${res.sleepingSinBitacora.length} Sleeping Over</strong>.`);
+        if (pasos.length === 0) pasos.push("¡Todo bajo control! Aprovecha para documentar Ventas Perdidas y dar seguimiento a clientes en espera.");
+
+        return {
+            modo: retrasadas.length > 0 ? "alerta" : "hablando",
+            html: `
+                <strong>Tu pulso en vivo (${escaparHtml(res.maxDateStr)})</strong><br>
+                • Recibidas hoy: <strong>${res.asisHoy} de ${res.misHoy.length}</strong> · Por confirmar: <strong>${res.misHoyPendientes.length}</strong><br>
+                • No Show mes: <strong>${res.noShowMes} (${res.pctNoShowMes}%)</strong>${!res.esControlCitas ? ` · ${escaparHtml(cfgAsesor.nombreCompaneroCorto)}: <strong>${res.compAsis}/${res.compHoy.length}</strong>` : ""}<br>
+                <strong>Prioridades sugeridas ahora:</strong><br>
+                ${pasos.join("<br>")}
+            `
+        };
+    }
+
+    // 9. Redacción de mensajes WhatsApp
+    if (/\b(whatsapp|mensaje|redact|escribirle|avisar|texto para)\b/.test(q)) {
+        const plantillas = contenido?.PLANTILLAS_WA || PLANTILLAS_WA_BASE;
+        let elegida = plantillas[0];
+        if (/\b(retras|demor|tard|hora promesa)\b/.test(q)) elegida = plantillas.find(p => p.id === "retraso") || plantillas[0];
+        else if (/\b(presupuest|cotizac|adicional|autoriz)\b/.test(q)) elegida = plantillas.find(p => p.id === "presupuesto") || plantillas[0];
+        else if (/\b(listo|entreg|recog|termin)\b/.test(q)) elegida = plantillas.find(p => p.id === "listo") || plantillas[0];
+        else if (/\b(no show|noshow|reagend|falto)\b/.test(q)) elegida = plantillas.find(p => p.id === "noshow") || plantillas[0];
+        else if (/\b(proceso|rampa|taller)\b/.test(q)) elegida = plantillas.find(p => p.id === "proceso") || plantillas[0];
+
+        return {
+            modo: "hablando",
+            html: `<strong>Mensaje sugerido (${escaparHtml(elegida.titulo)}):</strong><br><em>“${escaparHtml(elegida.texto)}”</em>`,
+            waTexto: elegida.texto
+        };
+    }
+
+    // 10. Guías de mantenimiento por kilometraje (10k, 20k, 40 mil, etc.)
+    const matchKm = q.match(/\b(10|20|30|40|50|60|70|80|90|100)\s*(?:k|mil|000|,000)?\b/);
+    if (matchKm && /\b(servicio|mant|mantenimiento|km|kilomet|incluye|toca|que lleva|guia)\b/.test(q)) {
+        const kmNum = parseInt(matchKm[1], 10);
+        const guias = contenido?.GUIAS_MANTENIMIENTO_HYUNDAI || {};
+        const guia = guias[kmNum] || guias[kmNum >= 80 ? 80 : 40];
+        if (guia) {
+            return {
+                modo: "hablando",
+                html: `
+                    <strong>${escaparHtml(guia.titulo)}</strong><br>
+                    • <strong>Base:</strong> ${escaparHtml(guia.incluye)}<br>
+                    • <strong>Adicionales recomendados:</strong> ${escaparHtml(guia.adicionales)}
+                `
+            };
+        }
+    }
+
+    // 11. Coaching de objeciones y atención a clientes difíciles
+    if (contenido?.GUIAS_OBJECIONES) {
+        const objMatch = contenido.GUIAS_OBJECIONES.find(g => g.claves.some(c => q.includes(c)));
+        if (objMatch && /\b(cliente|objecion|dice|quiere|rechaz|molest|enojad|caro|precio|pensar|prisa|afuera|taller|convenc|vender|ofrecer|retraso|backorder|queja|como le digo|ayuda con)\b/.test(q)) {
+            return {
+                modo: "hablando",
+                html: `<strong>${escaparHtml(objMatch.titulo)}</strong><br>${objMatch.guion.map(l => escaparHtml(l)).join("<br>")}`
+            };
+        }
+    }
+
+    // 12. Diagnóstico / explicación sencilla de síntomas mecánicos
+    if (contenido?.GUIAS_DIAGNOSTICO_SINTOMAS) {
+        const diagMatch = contenido.GUIAS_DIAGNOSTICO_SINTOMAS.find(g => g.claves.some(c => q.includes(c)));
+        if (diagMatch) {
+            return {
+                modo: "hablando",
+                html: `
+                    <strong>Orientación técnica: ${escaparHtml(diagMatch.sintoma)}</strong><br>
+                    • <strong>Cómo explicarlo:</strong> ${escaparHtml(diagMatch.explicacion)}<br>
+                    • <strong>Qué ofrecer:</strong> ${escaparHtml(diagMatch.recomendacion)}
+                `
+            };
+        }
+    }
+
+    // 13. Fichas de modelos Hyundai y garantía
+    if (contenido?.FICHAS_MODELOS_HYUNDAI) {
+        const modMatch = contenido.FICHAS_MODELOS_HYUNDAI.find(m => m.claves.some(c => q.includes(c)));
+        if (modMatch) {
+            return {
+                modo: "hablando",
+                html: `<strong>${escaparHtml(modMatch.nombre)}</strong><br>${escaparHtml(modMatch.info)}`
+            };
+        }
+    }
+
+    if (/\b(garantia|garantias)\b/.test(q)) {
+        return {
+            modo: "hablando",
+            html: `<strong>Garantía Hyundai México:</strong> 5 años o 100,000 km de defensa a defensa (lo que ocurra primero). Recuerda verificar siempre historial de mantenimientos y campañas vigentes.`
+        };
+    }
+
+    // 14. Clima y noticias
+    if (/\b(clima|calor|lluvia|norte|viento|temperatura|tiempo)\b/.test(q)) {
+        return {
+            modo: climaCoatza.esNorte ? "norte" : (climaCoatza.esCalor ? "calor" : "normal"),
+            html: `<strong>Clima en Coatzacoalcos:</strong><br>${escaparHtml(climaCoatza.texto)}`
+        };
+    }
+
+    if (/\b(noticia|noticias|coatza hoy)\b/.test(q)) {
+        return noticiaCoatza
+            ? {
+                modo: "hablando",
+                html: `<strong>Noticia local de hoy:</strong><br><a href="${escaparHtml(noticiaCoatza.link)}" target="_blank" rel="noopener" class="lepa-link-noticia">📰 ${escaparHtml(noticiaCoatza.titulo)}</a>`
+            }
+            : { modo: "normal", html: "Por ahora no pude cargar noticias locales, pero en cuanto haya conexión lo reviso." };
+    }
+
+    // 15. Chiste, dato Hyundai o tip aleatorio
+    if (/\b(chiste|risa|broma)\b/.test(q) && contenido) {
+        const chistes = contenido.FRASES_AMIGABLES.filter(f => f.toLowerCase().includes("chiste"));
+        const elegido = chistes[Math.floor(Math.random() * chistes.length)] || contenido.FRASES_AMIGABLES[0];
+        return { modo: "exito", html: escaparHtml(elegido.replaceAll("{nombre}", cfgAsesor.nombreCorto)) };
+    }
+
+    if (/\b(dato|curioso|hyundai)\b/.test(q) && contenido?.DATOS_CURIOSOS_HYUNDAI) {
+        const dato = contenido.DATOS_CURIOSOS_HYUNDAI[Math.floor(Math.random() * contenido.DATOS_CURIOSOS_HYUNDAI.length)];
+        return { modo: "hablando", html: escaparHtml(dato) };
+    }
+
+    if (/\b(tip|consejo|frase|motivacion|motiva)\b/.test(q) && contenido) {
+        const pool = [...contenido.TIPS_MECANICA, ...contenido.FRASES_AMIGABLES, ...contenido.DATOS_CURIOSOS_HYUNDAI];
+        const tip = pool[Math.floor(Math.random() * pool.length)];
+        return { modo: "hablando", html: escaparHtml(tip.replaceAll("{nombre}", cfgAsesor.nombreCorto)) };
+    }
+
+    // 16. Intentar buscar si escribió directamente el nombre de un cliente o placa de hoy
+    const citaDirecta = buscarCitaEnTablero(q, textoOriginal);
+    if (citaDirecta) return formatearFichaCita(citaDirecta);
+
+    // 17. Saludo / Ayuda general
+    if (/\b(hola|buenos dias|buenas tardes|hey|que tal|gracias|ayuda|que puedes hacer)\b/.test(q)) {
+        return {
+            modo: "exito",
+            html: `
+                ¡Hola, <strong>${nombre}</strong>! Soy <strong>Lepa</strong>, tu asistente inteligente en Hyundai Coatza.<br>
+                Puedo orientarte al instante con:<br>
+                • <strong>Tu tablero en vivo:</strong> "cómo voy hoy", "quién va tarde", "quién tiene cotización", o escribe un número de folio.<br>
+                • <strong>Metas y comisiones:</strong> "cómo voy en meta", "cuánto me falta".<br>
+                • <strong>Ventas y clientes:</strong> "el cliente dice que está caro", "cliente molesto", "guía servicio 40k", "vibra al frenar".<br>
+                • <strong>Cálculos y mensajes:</strong> "iva de 2850", "mensaje de retraso".
+            `
+        };
+    }
+
+    // Fallback constructivo
+    return {
+        modo: "pensando",
+        html: `
+            No estoy 100% seguro de a qué te refieres con <em>“${escaparHtml(textoOriginal)}”</em>, pero puedo ayudarte con:<br>
+            • Escribir un <strong>número de folio</strong> o preguntar <strong>"cómo voy hoy"</strong><br>
+            • Consultar <strong>"quién tiene cotización"</strong> o <strong>"cómo voy en meta"</strong><br>
+            • Pedir apoyo con un cliente (ej. <em>"dice que está caro"</em>, <em>"servicio 40k"</em>, <em>"vibra al frenar"</em>)<br>
+            • Calcular precios (ej. <em>"iva de 3200"</em>) o pedir un mensaje WhatsApp.
+        `
+    };
+}
+// #endregion
+
+// #region 6. INTERFAZ DOM, CHAT IA, TRIVIA Y EVENTOS (DELEGADOS)
+
+function obtenerChipsSugeridos() {
+    const chips = [];
+    const retrasadas = obtenerRetrasadasAhora();
+    if (retrasadas.length > 0) chips.push("¿Quién va tarde?");
+    if (resumenBase && !resumenBase.esControlCitas && resumenBase.citasConCotizacionHoy.length > 0) {
+        chips.push("¿Quién tiene cotización?");
+    }
+    chips.push("¿Cómo voy hoy?");
+    if (resumenBase?.esControlCitas) {
+        chips.push("No Show del mes");
+        chips.push("Mensaje confirmar cita");
+    } else {
+        chips.push("¿Cómo voy en meta?");
+        chips.push("Cliente dice está caro");
+        chips.push("Guía servicio 40k");
+    }
+    return chips.slice(0, 4);
+}
+
+function renderizarChipsChat() {
+    if (!ui.chatChips) return;
+    ui.chatChips.innerHTML = obtenerChipsSugeridos()
+        .map(txt => `<button type="button" class="lepa-chip" data-q="${escaparHtml(txt)}">${escaparHtml(txt)}</button>`)
+        .join("");
+}
+
+function agregarMensajeChat(rol, htmlContenido, opciones = {}) {
+    if (!ui.chatMensajes) return null;
+    const fila = document.createElement("div");
+    fila.className = `lepa-msg lepa-msg-${rol}`;
+
+    if (rol === "ia") {
+        const modo = opciones.modo || "hablando";
+        const btnCopiar = opciones.waTexto
+            ? `<button type="button" class="lepa-msg-copiar" data-copy="${escaparHtml(opciones.waTexto)}">📋 Copiar WhatsApp</button>`
+            : "";
+        fila.innerHTML = `
+            <span class="lepa-msg-avatar lepa-msg-avatar-ia" data-modo="${modo}">${generarSvgLepa(modo, 32, estiloAvatarActual, false)}</span>
+            <div class="lepa-msg-globo">
+                <div class="lepa-msg-cuerpo">${htmlContenido}</div>
+                ${btnCopiar}
+            </div>
+        `;
+    } else {
+        fila.innerHTML = `
+            <div class="lepa-msg-globo">${escaparHtml(htmlContenido)}</div>
+            <span class="lepa-msg-avatar lepa-msg-avatar-user">${escaparHtml(obtenerIniciales(cfgAsesor.nombreCorto))}</span>
+        `;
+    }
+
+    ui.chatMensajes.appendChild(fila);
+    ui.chatMensajes.scrollTop = ui.chatMensajes.scrollHeight;
+    return fila;
+}
+
+function iniciarSaludoChat() {
+    if (chatInicializado || !ui.chatMensajes) return;
+    chatInicializado = true;
+    ui.chatMensajes.innerHTML = "";
+    agregarMensajeChat(
+        "ia",
+        `¡Qué onda, <strong>${escaparHtml(cfgAsesor.nombreCorto)}</strong>! Aquí anda <strong>Lepa</strong> contigo. Pregúntame lo que necesites: cómo vas hoy, metas, cotizaciones del día, cómo responderle a un cliente o hasta sacar cuentas con IVA.`,
+        { modo: "exito" }
+    );
+    renderizarChipsChat();
+}
+
+async function enviarPreguntaChat(texto) {
+    const limpio = String(texto || "").trim();
+    if (!limpio || !ui.chatMensajes) return;
+
+    agregarMensajeChat("user", limpio);
+    if (ui.chatInput) ui.chatInput.value = "";
+
+    actualizarAvataresLepa("pensando");
+    if (ui.estadoIa) ui.estadoIa.innerText = "Analizando tu consulta...";
+    const pensandoEl = agregarMensajeChat("ia", `<span class="lepa-typing">Pensando<span>.</span><span>.</span><span>.</span></span>`, { modo: "pensando" });
+
+    const [respuesta] = await Promise.all([
+        responderPreguntaIA(limpio),
+        new Promise(r => setTimeout(r, 260))
+    ]);
+
+    if (pensandoEl) pensandoEl.remove();
+    agregarMensajeChat("ia", respuesta.html, { modo: respuesta.modo, waTexto: respuesta.waTexto });
+
+    actualizarAvataresLepa(respuesta.modo === "exito" ? "exito" : null);
+    actualizarSubtituloEstado();
+    renderizarChipsChat();
+}
+
+function actualizarSubtituloEstado() {
+    if (!ui.estadoIa) return;
+    if (!resumenBase) {
+        ui.estadoIa.innerText = "Sincronizando tablero...";
+        return;
+    }
+    const retrasadas = obtenerRetrasadasAhora().length;
+    const cotHoy = resumenBase.citasConCotizacionHoy.length;
+    if (retrasadas > 0) {
+        ui.estadoIa.innerText = `${retrasadas} retraso(s) por atender · En vivo`;
+    } else if (!resumenBase.esControlCitas && cotHoy > 0) {
+        ui.estadoIa.innerText = `${cotHoy} cotización(es) lista(s) hoy · En vivo`;
+    } else {
+        ui.estadoIa.innerText = "En línea · Listo para orientarte";
+    }
+}
+
+function abrirOCerrarPanelLepa(forzarAbrir = null) {
+    if (!ui.panel) return;
+    const abrir = forzarAbrir === null ? ui.panel.classList.contains("oculto") : forzarAbrir;
+    ui.panel.classList.toggle("oculto", !abrir);
+
+    if (abrir) {
+        traerLepaParaHablar(false);
+        fijarEstadoMascota("panel");
+        if (ui.globo) ui.globo.classList.add("oculto");
+        iniciarSaludoChat();
+        renderizarChipsChat();
+        renderizarPanelLepa();
+        actualizarSubtituloEstado();
+        if (!document.getElementById("ltab-ia").classList.contains("oculto")) {
+            setTimeout(() => ui.chatInput?.focus(), 60);
+        }
+    } else {
+        actualizarAvataresLepa();
+        vidaLepa.timerOcultar = setTimeout(() => esconderLepaSuave(), 2200);
+    }
+}
+
 function construirInterfazLepa() {
-    if (document.getElementById("lepaDockInferior")) return;
+    if (document.getElementById("lepaEscenario")) return;
+
+    const opcionesAvatarHTML = ESTILOS_AVATAR.map(e => `
+        <button type="button" class="lepa-avatar-opcion ${e.id === estiloAvatarActual ? "activo" : ""}" data-estilo="${e.id}" title="Lepa ${e.nombre}">
+            <span>${generarSvgLepa("normal", 42, e.id, true)}</span>
+            <small>${e.nombre}</small>
+        </button>
+    `).join("");
 
     document.body.insertAdjacentHTML("beforeend", `
-        <div class="lepa-dock-inferior" id="lepaDockInferior">
-            <button type="button" class="lepa-avatar-btn" id="lepaAvatarBtn" title="Abrir a Lepa">
-                <span id="lepaAvatarSvg">${generarSvgLepa("normal")}</span>
-                <span class="lepa-badge oculto" id="lepaBadge">0</span>
-            </button>
+        <!-- Escenario vivo sobre el riel inferior -->
+        <div class="lepa-escenario" id="lepaEscenario">
+            <div class="lepa-actor" id="lepaActor">
+                <div class="lepa-globo-comic oculto" id="lepaBurbuja">
+                    <div class="lepa-globo-texto" id="lepaBurbujaTexto"></div>
+                    <div class="lepa-globo-acciones">
+                        <button type="button" class="lepa-btn-chat-mini" id="lepaBtnAbrirChatGlobo" title="Platicar con Lepa">💬</button>
+                        <button type="button" class="lepa-btn-leido" id="lepaBtnLeido">✓ Va</button>
+                    </div>
+                </div>
 
-            <div class="lepa-burbuja oculto" id="lepaBurbuja">
-                <div class="lepa-burbuja-texto" id="lepaBurbujaTexto"></div>
-                <button type="button" class="lepa-btn-leido" id="lepaBtnLeido">✓ Leído</button>
+                <button type="button" class="lepa-personaje escondido" id="lepaPersonaje" title="¡Hola! Dale clic para platicar con Lepa">
+                    <span id="lepaPersonajeSvg">${generarSvgLepa("normal", 94, estiloAvatarActual, true)}</span>
+                    <span class="lepa-badge oculto" id="lepaBadge">0</span>
+                </button>
             </div>
         </div>
 
-        <div class="lepa-panel-interactivo oculto" id="lepaPanelInteractivo">
+        <!-- Orejitas discretas en la esquina para llamar a Lepa cuando está escondido -->
+        <button type="button" class="lepa-llamador visible" id="lepaLlamador" title="Llamar a Lepa">
+            <span id="lepaLlamadorSvg">${generarSvgOrejasLlamador(estiloAvatarActual)}</span>
+            <span class="lepa-badge oculto" id="lepaBadgeLlamador">0</span>
+        </button>
+
+        <div class="lepa-panel-interactivo oculto" id="lepaPanelInteractivo" role="dialog" aria-label="Asistente Lepa IA">
             <div class="lepa-panel-head">
-                <div>
-                    <strong style="font-size:0.9rem;">Lepa · Asistente</strong>
-                    <div style="font-size:0.7rem; color:var(--texto-secundario);" id="lepaSubClima">Coatzacoalcos, Ver.</div>
+                <div class="lepa-head-identidad">
+                    <span class="lepa-head-avatar" id="lepaHeaderAvatar">${generarSvgLepa("normal", 50, estiloAvatarActual, false)}</span>
+                    <div>
+                        <div class="lepa-head-titulo">
+                            <strong>Lepa</strong>
+                            <span class="lepa-ia-pill">IA</span>
+                        </div>
+                        <div class="lepa-head-estado" id="lepaEstadoIa">En línea · Listo para orientarte</div>
+                    </div>
                 </div>
-                <button type="button" id="lepaCerrarPanel" style="background:none; border:none; cursor:pointer; font-size:0.95rem;">✕</button>
+                <button type="button" id="lepaCerrarPanel" class="lepa-btn-cerrar" title="Cerrar">✕</button>
             </div>
 
-            <div class="lepa-tabs">
-                <button type="button" class="lepa-tab activa" data-ltab="pulso">Pulso</button>
+            <div class="lepa-tabs lepa-tabs-4" id="lepaTabsBar">
+                <button type="button" class="lepa-tab activa" data-ltab="ia">Chat IA</button>
+                <button type="button" class="lepa-tab" data-ltab="pulso">Pulso</button>
                 <button type="button" class="lepa-tab" data-ltab="trivia">Trivia</button>
                 <button type="button" class="lepa-tab" data-ltab="utiles">Útiles</button>
             </div>
 
-            <!-- Pestaña 1: Pulso -->
-            <div class="lepa-tab-body" id="ltab-pulso">
+            <!-- Pestaña 1: Chat IA -->
+            <div class="lepa-tab-body" id="ltab-ia">
+                <div class="lepa-chat-mensajes" id="lepaChatMensajes"></div>
+                <div class="lepa-chat-chips" id="lepaChatChips"></div>
+                <form class="lepa-chat-form" id="lepaChatForm" autocomplete="off">
+                    <input type="text" id="lepaChatInput" class="lepa-chat-input" placeholder="Pregúntale a Lepa (ej. cómo voy, iva de 2500...)">
+                    <button type="submit" class="lepa-chat-send" title="Enviar">➤</button>
+                </form>
+            </div>
+
+            <!-- Pestaña 2: Pulso -->
+            <div class="lepa-tab-body oculto" id="ltab-pulso">
+                <div class="lepa-subclima-chip" id="lepaSubClima">Coatzacoalcos, Ver.</div>
                 <div class="lepa-bloque" id="lepaAlertasBox"></div>
                 <div class="lepa-bloque" id="lepaPulsoBox"></div>
                 <div class="lepa-bloque oculto" id="lepaNoticiaBox"></div>
-                <button type="button" class="btn-pildora" id="lepaOtroTip" style="width:100%; margin-top:8px; padding:6px; font-size:0.76rem;">Dame un tip / frase</button>
+                <button type="button" class="btn-pildora lepa-btn-full" id="lepaOtroTip">Dame un tip / dato Hyundai</button>
             </div>
 
-            <!-- Pestaña 2: Trivia -->
+            <!-- Pestaña 3: Trivia -->
             <div class="lepa-tab-body oculto" id="ltab-trivia">
                 <div class="lepa-bloque">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                        <span id="lepaTriviaCat" style="font-size:0.68rem; font-weight:700; text-transform:uppercase; color:var(--texto-secundario);">Mecánica</span>
-                        <span id="lepaRacha" style="font-size:0.72rem; font-weight:700; color:var(--color-ok);">Aprendiz · Racha 0</span>
+                    <div class="lepa-trivia-top">
+                        <span id="lepaTriviaCat" class="lepa-label-mini">Mecánica</span>
+                        <span id="lepaRacha" class="lepa-racha-txt">Aprendiz · Racha 0</span>
                     </div>
-                    <div id="lepaTriviaPregunta" style="font-size:0.8rem; margin-bottom:8px; line-height:1.35;"></div>
-                    <div id="lepaTriviaOpciones" style="display:flex; flex-direction:column; gap:5px;"></div>
-                    <div id="lepaTriviaFeedback" style="font-size:0.75rem; margin-top:6px; color:var(--texto-secundario);"></div>
+                    <div id="lepaTriviaPregunta" class="lepa-trivia-preg">Cargando pregunta...</div>
+                    <div id="lepaTriviaOpciones" class="lepa-stack-5"></div>
+                    <div id="lepaTriviaFeedback" class="lepa-trivia-fb"></div>
                 </div>
-                <button type="button" class="btn-pildora" id="lepaOtraTrivia" style="width:100%; margin-top:8px; padding:6px; font-size:0.76rem;">Siguiente pregunta</button>
+                <button type="button" class="btn-pildora lepa-btn-full" id="lepaOtraTrivia">Siguiente pregunta</button>
             </div>
 
-            <!-- Pestaña 3: Útiles (IVA + WhatsApp + Silencio) -->
+            <!-- Pestaña 4: Útiles (Color + Paseos + IVA + WhatsApp + Silencio) -->
             <div class="lepa-tab-body oculto" id="ltab-utiles">
                 <div class="lepa-bloque">
-                    <strong style="font-size:0.72rem; text-transform:uppercase; color:var(--texto-secundario);">Calculadora rápida (+16% IVA)</strong>
-                    <div style="display:flex; gap:6px; align-items:center; margin-top:6px;">
-                        <input type="number" id="lepaIvaInput" placeholder="Subtotal $" style="flex:1; padding:6px 8px; border-radius:8px; border:1px solid var(--borde-suave); background:var(--fondo-tarjeta); font-size:0.8rem;">
-                        <strong id="lepaIvaTotal" style="font-size:0.86rem; color:var(--color-ok); min-width:80px; text-align:right;">$0.00</strong>
+                    <strong class="lepa-label-mini">Color de Lepa</strong>
+                    <div class="lepa-avatar-grid" id="lepaAvatarGrid">${opcionesAvatarHTML}</div>
+                    <div style="display:flex; gap:6px; margin-top:8px;">
+                        <button type="button" class="lepa-op-btn" id="lepaBtnPasearAhora" style="flex:1; text-align:center;">🐾 Caminar ahora</button>
+                        <button type="button" class="lepa-op-btn" id="lepaBtnTogglePaseos" style="flex:1; text-align:center;"></button>
                     </div>
                 </div>
 
                 <div class="lepa-bloque">
-                    <strong style="font-size:0.72rem; text-transform:uppercase; color:var(--texto-secundario);">Copiar mensaje WhatsApp</strong>
-                    <div id="lepaWaLista" style="display:flex; flex-direction:column; gap:5px; margin-top:6px;">
-                        ${PLANTILLAS_WA.map((p, i) => `<button type="button" class="lepa-op-btn lepa-wa-btn" data-wa="${i}">📋 ${p.titulo}</button>`).join("")}
+                    <strong class="lepa-label-mini">Calculadora rápida (+16% IVA)</strong>
+                    <div class="lepa-iva-fila">
+                        <input type="number" id="lepaIvaInput" class="lepa-iva-input" placeholder="Subtotal $">
+                        <strong id="lepaIvaTotal" class="lepa-iva-total">$0.00</strong>
                     </div>
                 </div>
 
-                <button type="button" class="btn-pildora" id="lepaBtnSilencio" style="width:100%; margin-top:8px; padding:6px; font-size:0.76rem;">🔕 Silenciar burbujas (1 hr)</button>
+                <div class="lepa-bloque">
+                    <strong class="lepa-label-mini">Copiar mensaje WhatsApp</strong>
+                    <div id="lepaWaLista" class="lepa-stack-5">
+                        ${PLANTILLAS_WA_BASE.map((p, i) => `<button type="button" class="lepa-op-btn lepa-wa-btn" data-wa="${i}">📋 ${p.titulo}</button>`).join("")}
+                    </div>
+                </div>
+
+                <button type="button" class="btn-pildora lepa-btn-full" id="lepaBtnSilencio">🔕 Silenciar burbujas (1 hr)</button>
             </div>
         </div>
     `);
 
-    document.getElementById("lepaAvatarBtn").addEventListener("click", () => {
-        const panel = document.getElementById("lepaPanelInteractivo");
-        panel.classList.toggle("oculto");
-        if (!panel.classList.contains("oculto")) renderizarPanelLepa();
+    // Cachear referencias DOM
+    ui.actor = document.getElementById("lepaActor");
+    ui.personaje = document.getElementById("lepaPersonaje");
+    ui.personajeSvg = document.getElementById("lepaPersonajeSvg");
+    ui.llamador = document.getElementById("lepaLlamador");
+    ui.llamadorSvg = document.getElementById("lepaLlamadorSvg");
+    ui.badge = document.getElementById("lepaBadge");
+    ui.badgeLlamador = document.getElementById("lepaBadgeLlamador");
+    ui.globo = document.getElementById("lepaBurbuja");
+    ui.burbuja = ui.globo;
+    ui.burbujaTexto = document.getElementById("lepaBurbujaTexto");
+    ui.btnLeido = document.getElementById("lepaBtnLeido");
+    ui.headerAvatar = document.getElementById("lepaHeaderAvatar");
+    ui.panel = document.getElementById("lepaPanelInteractivo");
+    ui.estadoIa = document.getElementById("lepaEstadoIa");
+    ui.subClima = document.getElementById("lepaSubClima");
+    ui.alertasBox = document.getElementById("lepaAlertasBox");
+    ui.pulsoBox = document.getElementById("lepaPulsoBox");
+    ui.noticiaBox = document.getElementById("lepaNoticiaBox");
+    ui.chatMensajes = document.getElementById("lepaChatMensajes");
+    ui.chatChips = document.getElementById("lepaChatChips");
+    ui.chatForm = document.getElementById("lepaChatForm");
+    ui.chatInput = document.getElementById("lepaChatInput");
+    ui.triviaCat = document.getElementById("lepaTriviaCat");
+    ui.racha = document.getElementById("lepaRacha");
+    ui.triviaPregunta = document.getElementById("lepaTriviaPregunta");
+    ui.triviaOpciones = document.getElementById("lepaTriviaOpciones");
+    ui.triviaFeedback = document.getElementById("lepaTriviaFeedback");
+    ui.ivaInput = document.getElementById("lepaIvaInput");
+    ui.ivaTotal = document.getElementById("lepaIvaTotal");
+    ui.waLista = document.getElementById("lepaWaLista");
+    ui.avatarGrid = document.getElementById("lepaAvatarGrid");
+    ui.btnSilencio = document.getElementById("lepaBtnSilencio");
+    ui.btnTogglePaseos = document.getElementById("lepaBtnTogglePaseos");
+    ui.tabsBar = document.getElementById("lepaTabsBar");
+
+    // Posición inicial escondido detrás del riel
+    vidaLepa.x = 22;
+    vidaLepa.y = 126;
+    aplicarTransformActor();
+
+    // Eventos del personaje y llamador
+    ui.personaje.addEventListener("click", () => abrirOCerrarPanelLepa());
+    ui.llamador.addEventListener("click", () => abrirOCerrarPanelLepa(true));
+    document.getElementById("lepaBtnAbrirChatGlobo").addEventListener("click", () => abrirOCerrarPanelLepa(true));
+    document.getElementById("lepaCerrarPanel").addEventListener("click", () => abrirOCerrarPanelLepa(false));
+
+    // Reacción al pasar el mouse: frena la caminata y te saluda
+    ui.personaje.addEventListener("mouseenter", () => {
+        vidaLepa.hoverPausa = true;
+        if (vidaLepa.estado === "caminando") {
+            ui.personaje.classList.remove("caminando");
+            ui.personaje.classList.add("saludando");
+            actualizarAvataresLepa("saludar", true);
+        }
+    });
+    ui.personaje.addEventListener("mouseleave", () => {
+        vidaLepa.hoverPausa = false;
+        if (vidaLepa.estado === "caminando") {
+            ui.personaje.classList.remove("saludando");
+            ui.personaje.classList.add("caminando");
+            actualizarAvataresLepa("normal", true);
+        }
     });
 
-    document.getElementById("lepaCerrarPanel").addEventListener("click", () => {
-        document.getElementById("lepaPanelInteractivo").classList.add("oculto");
+    // Delegación en pestañas
+    ui.tabsBar.addEventListener("click", (e) => {
+        const tab = e.target.closest(".lepa-tab");
+        if (!tab) return;
+        const destino = tab.dataset.ltab;
+        ui.tabsBar.querySelectorAll(".lepa-tab").forEach(t => t.classList.toggle("activa", t === tab));
+        ui.panel.querySelectorAll(".lepa-tab-body").forEach(b => b.classList.toggle("oculto", b.id !== `ltab-${destino}`));
+        if (destino === "trivia" && !triviaInicializada) {
+            triviaInicializada = true;
+            cargarTriviaAleatoria();
+        } else if (destino === "pulso") {
+            renderizarPanelLepa();
+        } else if (destino === "ia") {
+            iniciarSaludoChat();
+            renderizarChipsChat();
+            setTimeout(() => ui.chatInput?.focus(), 40);
+        }
     });
 
-    document.querySelectorAll(".lepa-tab").forEach(tab => {
-        tab.addEventListener("click", () => {
-            document.querySelectorAll(".lepa-tab").forEach(t => t.classList.remove("activa"));
-            tab.classList.add("activa");
-            document.querySelectorAll(".lepa-tab-body").forEach(b => b.classList.add("oculto"));
-            document.getElementById(`ltab-${tab.dataset.ltab}`)?.classList.remove("oculto");
-        });
+    // Chat IA submit + chips + botón copiar en respuestas
+    ui.chatForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        enviarPreguntaChat(ui.chatInput.value);
     });
 
-    document.getElementById("lepaBtnLeido").addEventListener("click", () => {
+    ui.chatChips.addEventListener("click", (e) => {
+        const chip = e.target.closest(".lepa-chip");
+        if (chip) enviarPreguntaChat(chip.dataset.q);
+    });
+
+    ui.chatMensajes.addEventListener("click", async (e) => {
+        const btn = e.target.closest(".lepa-msg-copiar");
+        if (!btn) return;
+        const ok = await copiarAlPortapapeles(btn.dataset.copy || "");
+        const orig = btn.innerText;
+        btn.innerText = ok ? "✓ Copiado" : "No se pudo copiar";
+        setTimeout(() => { btn.innerText = orig; }, 1600);
+    });
+
+    // Globo de cómic: marcar leído y esconder suavemente
+    ui.btnLeido.addEventListener("click", () => {
         if (alertaActualId === "aviso_objetivos_v1" && cfgAsesor.id) {
             localStorage.setItem(`lepa_aviso_objetivos_v1_${cfgAsesor.id}`, "confirmado");
         } else {
             marcarLeidoHoy(alertaActualId);
         }
         alertaActualId = null;
-        const btnLeido = document.getElementById("lepaBtnLeido");
-        if (btnLeido) btnLeido.innerText = "✓ Leído";
-        document.getElementById("lepaBurbuja").classList.add("oculto");
+        ui.btnLeido.innerText = "✓ Va";
+        ui.globo.classList.add("oculto");
         evaluarAlertasOperativas(false);
+        setTimeout(() => esconderLepaSuave(), 900);
     });
 
-    document.getElementById("lepaOtroTip").addEventListener("click", () => mostrarMensajeCasual(true));
+    document.getElementById("lepaOtroTip").addEventListener("click", () => {
+        abrirOCerrarPanelLepa(false);
+        setTimeout(() => mostrarMensajeCasual(true), 120);
+    });
     document.getElementById("lepaOtraTrivia").addEventListener("click", () => cargarTriviaAleatoria());
 
-    document.getElementById("lepaIvaInput").addEventListener("input", (e) => {
+    // Delegación en opciones de trivia
+    ui.triviaOpciones.addEventListener("click", (e) => {
+        const btn = e.target.closest(".lepa-op-btn");
+        if (!btn || btn.disabled || !triviaActual) return;
+
+        const elegido = parseInt(btn.dataset.idx, 10);
+        let rachaActual = parseInt(localStorage.getItem("lepa_racha_trivia") || "0", 10);
+        if (elegido === triviaActual.correcta) {
+            rachaActual++;
+            btn.classList.add("ok");
+            ui.triviaFeedback.innerHTML = `<strong style="color:var(--color-ok);">¡Correcto!</strong> ${escaparHtml(triviaActual.dato)}`;
+            actualizarAvataresLepa("exito", true);
+        } else {
+            rachaActual = 0;
+            btn.classList.add("err");
+            const correctaBtn = ui.triviaOpciones.querySelector(`[data-idx="${triviaActual.correcta}"]`);
+            if (correctaBtn) correctaBtn.classList.add("ok");
+            ui.triviaFeedback.innerHTML = `<strong style="color:var(--color-error);">Casi.</strong> ${escaparHtml(triviaActual.dato)}`;
+        }
+        try { localStorage.setItem("lepa_racha_trivia", String(rachaActual)); } catch { /* cuota */ }
+        ui.racha.innerText = `${obtenerRangoTrivia(rachaActual)} · Racha ${rachaActual}`;
+        ui.triviaOpciones.querySelectorAll(".lepa-op-btn").forEach(b => { b.disabled = true; });
+    });
+
+    // Selector de color + paseos
+    ui.avatarGrid.addEventListener("click", (e) => {
+        const btn = e.target.closest(".lepa-avatar-opcion");
+        if (btn) cambiarEstiloAvatar(btn.dataset.estilo);
+    });
+
+    const actualizarBtnPaseos = () => {
+        ui.btnTogglePaseos.innerText = vidaLepa.paseosActivos ? "✨ Paseos: Sí" : "💤 Paseos: No";
+    };
+    actualizarBtnPaseos();
+
+    ui.btnTogglePaseos.addEventListener("click", () => {
+        vidaLepa.paseosActivos = !vidaLepa.paseosActivos;
+        try { localStorage.setItem(PASEOS_ACTIVOS_KEY, vidaLepa.paseosActivos ? "1" : "0"); } catch { /* cuota */ }
+        actualizarBtnPaseos();
+    });
+
+    document.getElementById("lepaBtnPasearAhora").addEventListener("click", () => {
+        ui.panel.classList.add("oculto");
+        ui.globo.classList.add("oculto");
+        ejecutarPaseoCaminando();
+    });
+
+    // Calculadora IVA
+    ui.ivaInput.addEventListener("input", (e) => {
         const val = parseFloat(e.target.value) || 0;
-        document.getElementById("lepaIvaTotal").innerText = "$" + (val * 1.16).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        ui.ivaTotal.innerText = FMT_MXN_DEC.format(val * 1.16);
     });
 
-    document.querySelectorAll(".lepa-wa-btn").forEach(btn => {
-        btn.addEventListener("click", () => {
-            const p = PLANTILLAS_WA[parseInt(btn.dataset.wa, 10)];
-            if (p && navigator.clipboard) {
-                navigator.clipboard.writeText(p.texto);
-                const orig = btn.innerText;
-                btn.innerText = "✓ Copiado al portapapeles";
-                setTimeout(() => { btn.innerText = orig; }, 1600);
-            }
-        });
+    // Delegación WhatsApp
+    ui.waLista.addEventListener("click", async (e) => {
+        const btn = e.target.closest(".lepa-wa-btn");
+        if (!btn) return;
+        const p = PLANTILLAS_WA_BASE[parseInt(btn.dataset.wa, 10)];
+        if (!p) return;
+        const ok = await copiarAlPortapapeles(p.texto);
+        const orig = btn.innerText;
+        btn.innerText = ok ? "✓ Copiado al portapapeles" : "⚠️ No se pudo copiar";
+        setTimeout(() => { btn.innerText = orig; }, 1600);
     });
 
-    const btnSilencio = document.getElementById("lepaBtnSilencio");
+    // Silencio 1 hr
     const actualizarBtnSilencio = () => {
-        btnSilencio.innerText = estaEnSilencio() ? "🔔 Reactivar burbujas de Lepa" : "🔕 Silenciar burbujas (1 hr)";
+        ui.btnSilencio.innerText = estaEnSilencio() ? "🔔 Reactivar burbujas de Lepa" : "🔕 Silenciar burbujas (1 hr)";
     };
     actualizarBtnSilencio();
-    btnSilencio.addEventListener("click", () => {
+    ui.btnSilencio.addEventListener("click", () => {
         if (estaEnSilencio()) {
             localStorage.removeItem("lepa_silencio_hasta");
         } else {
             localStorage.setItem("lepa_silencio_hasta", String(Date.now() + 60 * 60 * 1000));
-            document.getElementById("lepaBurbuja").classList.add("oculto");
+            ui.globo.classList.add("oculto");
+            esconderLepaSuave();
         }
         actualizarBtnSilencio();
     });
-
-    cargarTriviaAleatoria();
 }
 // #endregion
 
-// #region 3.2 BURBUJAS Y MOTOR DE TRIVIAS
-function mostrarBurbuja(texto, idUnico = null, esUrgente = false) {
+// #region 7. GLOBO DE CÓMIC, TRIVIAS SIN REPETICIÓN Y PANEL PULSO
+
+function mostrarBurbuja(htmlTexto, idUnico = null, esUrgente = false, traerAlFrente = true) {
     if (!esUrgente && estaEnSilencio()) return;
     alertaActualId = idUnico;
-    const burbuja = document.getElementById("lepaBurbuja");
-    const txt = document.getElementById("lepaBurbujaTexto");
-    if (!burbuja || !txt) return;
-    txt.innerHTML = texto;
-    burbuja.classList.toggle("urgente", esUrgente);
-    burbuja.classList.remove("oculto");
+    if (!ui.globo || !ui.burbujaTexto) return;
+
+    if (traerAlFrente) traerLepaParaHablar(esUrgente);
+
+    ui.burbujaTexto.innerHTML = htmlTexto;
+    ui.globo.classList.toggle("urgente", esUrgente);
+    ui.globo.classList.remove("oculto");
+    requestAnimationFrame(() => ajustarPosicionGlobo());
+
+    // Si es un mensaje casual (sin idUnico ni urgente), Lepa se despide sola a los 11s
+    if (!esUrgente && !idUnico && traerAlFrente) {
+        if (vidaLepa.timerOcultar) clearTimeout(vidaLepa.timerOcultar);
+        vidaLepa.timerOcultar = setTimeout(() => {
+            if (vidaLepa.hoverPausa || (ui.panel && !ui.panel.classList.contains("oculto"))) return;
+            ui.globo.classList.add("oculto");
+            actualizarAvataresLepa();
+            esconderLepaSuave();
+        }, 11000);
+    }
 }
 
-function cargarTriviaAleatoria() {
-    const trivia = TRIVIAS_LEPA[Math.floor(Math.random() * TRIVIAS_LEPA.length)];
+async function cargarTriviaAleatoria() {
+    const contenido = await obtenerContenidoLepa();
+    const lista = contenido?.TRIVIAS_LEPA;
+    if (!Array.isArray(lista) || lista.length === 0) return;
+
+    if (triviaCola.length === 0) {
+        triviaCola = lista.map((_, i) => i);
+        for (let i = triviaCola.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [triviaCola[i], triviaCola[j]] = [triviaCola[j], triviaCola[i]];
+        }
+    }
+
+    triviaActual = lista[triviaCola.pop()];
     const racha = parseInt(localStorage.getItem("lepa_racha_trivia") || "0", 10);
-    document.getElementById("lepaTriviaCat").innerText = trivia.cat;
-    document.getElementById("lepaRacha").innerText = `${obtenerRangoTrivia(racha)} · Racha ${racha}`;
-    document.getElementById("lepaTriviaPregunta").innerText = trivia.pregunta;
-    document.getElementById("lepaTriviaFeedback").innerText = "";
 
-    const cont = document.getElementById("lepaTriviaOpciones");
-    cont.innerHTML = trivia.opciones.map((op, idx) =>
-        `<button type="button" class="lepa-op-btn" data-idx="${idx}">${op}</button>`
-    ).join("");
-
-    cont.querySelectorAll(".lepa-op-btn").forEach(btn => {
-        btn.addEventListener("click", () => {
-            const elegido = parseInt(btn.dataset.idx, 10);
-            const fb = document.getElementById("lepaTriviaFeedback");
-            let rachaActual = parseInt(localStorage.getItem("lepa_racha_trivia") || "0", 10);
-            if (elegido === trivia.correcta) {
-                rachaActual++;
-                btn.classList.add("ok");
-                fb.innerHTML = `<strong style="color:var(--color-ok);">¡Correcto!</strong> ${trivia.dato}`;
-                actualizarExpresionLepa(false, true);
-            } else {
-                rachaActual = 0;
-                btn.classList.add("err");
-                fb.innerHTML = `<strong style="color:var(--color-error);">Casi.</strong> ${trivia.dato}`;
-            }
-            localStorage.setItem("lepa_racha_trivia", String(rachaActual));
-            document.getElementById("lepaRacha").innerText = `${obtenerRangoTrivia(rachaActual)} · Racha ${rachaActual}`;
-            cont.querySelectorAll(".lepa-op-btn").forEach(b => b.disabled = true);
-        });
-    });
-}
-// #endregion
-
-// #endregion
-
-// #region 4. MOTOR OPERATIVO (ASESORES VS CONTROL DE CITAS)
-
-// #region 4.1 CÁLCULO DE RESUMEN OPERATIVO
-function fechaAEntero(fechaStr) {
-    const p = String(fechaStr || "").split("/");
-    if (p.length !== 3) return 0;
-    return parseInt(`${p[2]}${p[1].padStart(2, "0")}${p[0].padStart(2, "0")}`, 10) || 0;
+    ui.triviaCat.innerText = triviaActual.cat;
+    ui.racha.innerText = `${obtenerRangoTrivia(racha)} · Racha ${racha}`;
+    ui.triviaPregunta.innerText = triviaActual.pregunta;
+    ui.triviaFeedback.innerText = "";
+    ui.triviaOpciones.innerHTML = triviaActual.opciones
+        .map((op, idx) => `<button type="button" class="lepa-op-btn" data-idx="${idx}">${escaparHtml(op)}</button>`)
+        .join("");
 }
 
-function minutosRetraso(horaStr) {
-    if (!horaStr || !horaStr.includes(":")) return -1;
-    const [h, m] = horaStr.split(":").map(Number);
-    if (isNaN(h) || isNaN(m)) return -1;
-    const ahora = new Date();
-    return (ahora.getHours() * 60 + ahora.getMinutes()) - (h * 60 + m);
-}
+async function evaluarAlertasOperativas(mostrarBurbujaSiHay = true) {
+    if (document.hidden && mostrarBurbujaSiHay) return;
 
-function obtenerResumenOperativo() {
-    const datosFull = Object.values(cacheCitas).filter(c => c && c.Fecha);
-    if (datosFull.length === 0) return null;
-
-    const esControlCitas = !cfgAsesor.id;
-    const maxDateStr = datosFull.map(c => ({ o: c.Fecha, v: fechaAEntero(c.Fecha) })).sort((a, b) => b.v - a.v)[0].o;
-    const mesActual = maxDateStr.split("/").slice(1).join("/");
-    const hoyStr = new Date().toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" });
-    const esHoyReal = maxDateStr === hoyStr;
-
-    const misHoy = datosFull.filter(c => c.Fecha === maxDateStr && (esControlCitas || (c.Asesor && c.Asesor.toUpperCase().includes(cfgAsesor.id))));
-    const misMes = datosFull.filter(c => c.Fecha.endsWith(mesActual) && (esControlCitas || (c.Asesor && c.Asesor.toUpperCase().includes(cfgAsesor.id))));
-    const compHoy = esControlCitas ? [] : datosFull.filter(c => c.Asesor && c.Asesor.toUpperCase().includes(cfgAsesor.companero) && c.Fecha === maxDateStr);
-
-    const retrasadas = esHoyReal ? misHoy.filter(c => !c.oculto && !c.asistio && minutosRetraso(c.Hora) >= 20) : [];
-    const sleepingSinBitacora = esControlCitas ? [] : datosFull.filter(c =>
-        !c.oculto && c.asistio !== "No" && c.Fecha !== maxDateStr &&
-        c.Asesor && c.Asesor.toUpperCase().includes(cfgAsesor.id) &&
-        (!c.ultimo_seguimiento_ts || (Date.now() - c.ultimo_seguimiento_ts) > 86400000)
-    );
-    const noShowIncompletos = esControlCitas ? misMes.filter(c =>
-        !c.oculto && c.asistio === "No" && (!c.motivo || !c.reagendo || (c.reagendo === "Sí" && !c.fechaReagendo))
-    ) : [];
-
-    const noShowMes = misMes.filter(c => c.asistio === "No").length;
-    const pctNoShowMes = misMes.length > 0 ? ((noShowMes / misMes.length) * 100).toFixed(1) : "0.0";
-    const asisHoy = misHoy.filter(c => c.asistio === "Sí").length;
-    const compAsis = compHoy.filter(c => c.asistio === "Sí").length;
-
-    const vpMes = esControlCitas ? 0 : Object.values(cacheHistorial).filter(c =>
-        c && c.Fecha && c.Fecha.endsWith(mesActual) &&
-        c.Asesor && c.Asesor.toUpperCase().includes(cfgAsesor.id) &&
-        Array.isArray(c.venta_perdida_array) && c.venta_perdida_array.length > 0
-    ).length;
-
-    return { esControlCitas, maxDateStr, mesActual, misHoy, asisHoy, compHoy, compAsis, retrasadas, sleepingSinBitacora, noShowIncompletos, noShowMes, pctNoShowMes, vpMes };
-}
-// #endregion
-
-// #region 4.2 EVALUACIÓN DE ALERTAS Y RENDERIZADO DEL PANEL
-function evaluarAlertasOperativas(mostrarBurbujaSiHay = true) {
-    // Aviso único de estreno del apartado de Objetivos (solo Jared y Eugenia)
     const avisoObjKey = `lepa_aviso_objetivos_v1_${cfgAsesor.id}`;
     const faltaConfirmarObj = Boolean(cfgAsesor.id) && !localStorage.getItem(avisoObjKey);
 
     if (mostrarBurbujaSiHay && faltaConfirmarObj) {
-        const btnLeido = document.getElementById("lepaBtnLeido");
-        if (btnLeido) btnLeido.innerText = "✓ Enterado";
+        if (ui.btnLeido) ui.btnLeido.innerText = "✓ Enterado";
         mostrarBurbuja(
-            `<strong>¡Novedad, ${cfgAsesor.nombreCorto}!</strong> Ya tienes disponible el apartado de <strong>Objetivo</strong> en tu menú lateral para consultar tu avance, faltante, comisiones y eficiencia en vivo.`,
+            `<strong>¡Novedad, ${escaparHtml(cfgAsesor.nombreCorto)}!</strong> Ya tienes disponible el apartado de <strong>Objetivo</strong> y el nuevo <strong>Chat IA de Lepa</strong> para orientarte en vivo.`,
             "aviso_objetivos_v1",
             true
         );
         return;
     }
 
-    const res = obtenerResumenOperativo();
+    const res = resumenBase;
     if (!res) return;
 
     const leidos = obtenerLeidosHoy();
-    const pendientes = res.retrasadas.filter(c => !leidos.includes(`retraso_${c.Folio}`));
+    const retrasadas = obtenerRetrasadasAhora();
+    const pendientes = retrasadas.filter(r => !leidos.includes(`retraso_${r.cita.Folio}`));
     const totalAlertas = pendientes.length + (res.esControlCitas ? res.noShowIncompletos.length : res.sleepingSinBitacora.length);
 
-    const badge = document.getElementById("lepaBadge");
-    if (badge) {
-        badge.innerText = totalAlertas;
-        badge.classList.toggle("oculto", totalAlertas === 0);
+    hayAlertasActivas = totalAlertas > 0;
+    if (ui.badge) {
+        ui.badge.innerText = String(totalAlertas);
+        ui.badge.classList.toggle("oculto", totalAlertas === 0);
     }
-    actualizarExpresionLepa(totalAlertas > 0);
+    if (ui.badgeLlamador) {
+        ui.badgeLlamador.innerText = String(totalAlertas);
+        ui.badgeLlamador.classList.toggle("oculto", totalAlertas === 0);
+    }
+    actualizarAvataresLepa();
+    actualizarSubtituloEstado();
 
-    if (mostrarBurbujaSiHay && pendientes.length > 0) {
+    if (!mostrarBurbujaSiHay) return;
+
+    if (pendientes.length > 0) {
         const primera = pendientes[0];
-        const min = minutosRetraso(primera.Hora);
         mostrarBurbuja(
-            `<strong>¡Ojo, ${cfgAsesor.nombreCorto}!</strong> Folio <strong>${primera.Folio}</strong> (${primera.Hora}) lleva ${min} min sin confirmar.`,
-            `retraso_${primera.Folio}`,
+            `<strong>¡Ey, ${escaparHtml(cfgAsesor.nombreCorto)}!</strong> El folio <strong>${escaparHtml(primera.cita.Folio)}</strong> (${escaparHtml(primera.cita.Hora)}) ya lleva ${primera.minutos} min sin llegar. ¿Le echamos un toque?`,
+            `retraso_${primera.cita.Folio}`,
             true
         );
         return;
     }
 
-    // Resumen de cierre (5:30 PM en adelante)
+    // Aviso proactivo si hay cotizaciones del día listas hoy
+    if (!res.esControlCitas && res.citasConCotizacionHoy.length > 0) {
+        const cotId = `cot_listas_${obtenerFechaLocalISO()}_${res.citasConCotizacionHoy.length}`;
+        if (!leidos.includes(cotId)) {
+            const c = res.citasConCotizacionHoy[0];
+            mostrarBurbuja(
+                `<strong>¡Psst, ${escaparHtml(cfgAsesor.nombreCorto)}!</strong> Ya cayeron <strong>${res.citasConCotizacionHoy.length}</strong> cotización(es) de hoy en Refacciones 🔧 (como el folio <strong>${escaparHtml(c.Folio)}</strong>).`,
+                cotId,
+                false
+            );
+            return;
+        }
+    }
+
+    // Resumen de cierre (5:30 PM en adelante, en minutos del día y fecha local)
     const ahora = new Date();
-    const cierreId = `cierre_${ahora.toISOString().split("T")[0]}`;
-    if (mostrarBurbujaSiHay && ahora.getHours() >= 17 && ahora.getMinutes() >= 30 && !leidos.includes(cierreId)) {
+    const minsAhora = ahora.getHours() * 60 + ahora.getMinutes();
+    const fechaHoy = obtenerFechaLocalISO(ahora);
+    const cierreId = `cierre_${fechaHoy}`;
+    if (minsAhora >= (17 * 60 + 30) && !leidos.includes(cierreId)) {
         mostrarBurbuja(
-            `<strong>Resumen del día:</strong> llevas ${res.asisHoy} de ${res.misHoy.length} citas recibidas hoy. ¡Buen cierre, ${cfgAsesor.nombreCorto}!`,
+            `<strong>Ya casi cerramos, ${escaparHtml(cfgAsesor.nombreCorto)} 🙌</strong> Llevas ${res.asisHoy} de ${res.misHoy.length} citas recibidas hoy. ¡Buen jale!`,
             cierreId,
             false
         );
         return;
     }
 
-    // Saludo matutino único
-    const saludoId = `saludo_${ahora.toISOString().split("T")[0]}`;
-    if (mostrarBurbujaSiHay && !leidos.includes(saludoId)) {
+    // Saludo matutino único (mezcla frase del día con saludos variados)
+    const saludoId = `saludo_${fechaHoy}`;
+    if (!leidos.includes(saludoId)) {
+        const contenido = await obtenerContenidoLepa();
         const diaSem = ahora.getDay();
-        const plantilla = FRASES_POR_DIA[diaSem] || SALUDOS_MANANA[Math.floor(Math.random() * SALUDOS_MANANA.length)];
-        const msg = plantilla.replace("{nombre}", cfgAsesor.nombreCorto).replace("{citas}", res.misHoy.length);
+        let plantilla = "¡Buen día, {nombre}! Todo listo en tu tablero para hoy.";
+        if (contenido) {
+            const usarSaludoAleatorio = Math.random() < 0.5 || !contenido.FRASES_POR_DIA[diaSem];
+            plantilla = usarSaludoAleatorio
+                ? contenido.SALUDOS_MANANA[Math.floor(Math.random() * contenido.SALUDOS_MANANA.length)]
+                : contenido.FRASES_POR_DIA[diaSem];
+        }
+        const msg = escaparHtml(
+            plantilla
+                .replaceAll("{nombre}", cfgAsesor.nombreCorto)
+                .replaceAll("{citas}", String(res.misHoy.length))
+        );
         mostrarBurbuja(msg, saludoId, false);
     }
 }
 
 function renderizarPanelLepa() {
-    const res = obtenerResumenOperativo();
-    const subClima = document.getElementById("lepaSubClima");
-    if (subClima) subClima.innerText = climaCoatza.texto;
+    const res = resumenBase;
+    if (ui.subClima) ui.subClima.innerText = climaCoatza.texto;
+    if (!res || !ui.alertasBox || !ui.pulsoBox) return;
 
-    const alertasBox = document.getElementById("lepaAlertasBox");
-    const pulsoBox = document.getElementById("lepaPulsoBox");
-    const noticiaBox = document.getElementById("lepaNoticiaBox");
-    if (!res || !alertasBox || !pulsoBox) return;
-
+    const retrasadas = obtenerRetrasadasAhora();
     const lineasAlerta = [];
-    if (res.retrasadas.length > 0) {
-        lineasAlerta.push(...res.retrasadas.map(c => `• Retraso +20m: Folio <strong>${c.Folio}</strong> (${c.Hora})`));
+    if (retrasadas.length > 0) {
+        lineasAlerta.push(...retrasadas.map(r => `• Retraso +${r.minutos}m: Folio <strong>${escaparHtml(r.cita.Folio)}</strong> (${escaparHtml(r.cita.Hora)})`));
     }
     if (res.sleepingSinBitacora.length > 0) {
         lineasAlerta.push(`• Sleeping Over: <strong>${res.sleepingSinBitacora.length}</strong> auto(s) sin bitácora hoy.`);
@@ -684,115 +1903,201 @@ function renderizarPanelLepa() {
         lineasAlerta.push(`• No Show: <strong>${res.noShowIncompletos.length}</strong> fila(s) amarilla(s) por completar.`);
     }
 
-    alertasBox.innerHTML = lineasAlerta.length > 0
-        ? `<strong style="font-size:0.72rem; text-transform:uppercase; color:var(--color-error);">Atención</strong><div style="font-size:0.78rem; margin-top:4px; line-height:1.4;">${lineasAlerta.join("<br>")}</div>`
-        : `<div style="font-size:0.78rem; color:var(--color-ok);">✓ Todo al corriente en tu tablero.</div>`;
+    ui.alertasBox.innerHTML = lineasAlerta.length > 0
+        ? `<strong class="lepa-label-mini lepa-txt-err">Atención</strong><div class="lepa-lista-txt">${lineasAlerta.join("<br>")}</div>`
+        : `<div class="lepa-txt-ok">✓ Todo al corriente en tu tablero.</div>`;
 
     if (res.esControlCitas) {
-        pulsoBox.innerHTML = `
-            <strong style="font-size:0.72rem; text-transform:uppercase; color:var(--texto-secundario);">Pulso Agencia (${res.mesActual})</strong>
-            <div style="font-size:0.78rem; margin-top:5px; line-height:1.45;">
+        ui.pulsoBox.innerHTML = `
+            <strong class="lepa-label-mini">Pulso Agencia (${escaparHtml(res.mesActual)})</strong>
+            <div class="lepa-lista-txt">
                 • Citas recibidas hoy: <strong>${res.asisHoy} de ${res.misHoy.length}</strong><br>
                 • No Show mes: <strong>${res.noShowMes} (${res.pctNoShowMes}%)</strong> · Meta ≤ 5%
             </div>
         `;
     } else {
-        const fmt = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 });
         const bloqueObj = cacheObjetivo ? `
-            <div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--borde-suave);">
-                <strong style="font-size:0.72rem; text-transform:uppercase; color:var(--texto-secundario);">Tu Objetivo y Comisiones</strong>
-                <div style="font-size:0.78rem; margin-top:4px; line-height:1.45;">
-                    • Avance: <strong>${cacheObjetivo.alcance.toFixed(1)}%</strong> (${fmt.format(cacheObjetivo.venta)})<br>
-                    • Faltante: <strong style="color:${cacheObjetivo.faltante === 0 ? "var(--color-ok)" : "var(--color-error)"};">${fmt.format(cacheObjetivo.faltante)}</strong><br>
-                    • Comisión est.: <strong style="color:var(--color-ok);">${fmt.format(cacheObjetivo.comisionTotal)}</strong><br>
+            <div class="lepa-subbloque">
+                <strong class="lepa-label-mini">Tu Objetivo y Comisiones</strong>
+                <div class="lepa-lista-txt">
+                    • Avance: <strong>${cacheObjetivo.alcance.toFixed(1)}%</strong> (${FMT_MXN.format(cacheObjetivo.venta)})<br>
+                    • Faltante: <strong style="color:${cacheObjetivo.faltante === 0 ? "var(--color-ok)" : "var(--color-error)"};">${FMT_MXN.format(cacheObjetivo.faltante)}</strong><br>
+                    • Comisión est.: <strong style="color:var(--color-ok);">${FMT_MXN.format(cacheObjetivo.comisionTotal)}</strong><br>
                     • Eficiencia Wurth: <strong>${cacheObjetivo.pctWurth.toFixed(0)}%</strong> · Kits: <strong>${cacheObjetivo.totalKits}</strong>
                 </div>
             </div>
         ` : "";
 
-        pulsoBox.innerHTML = `
-            <strong style="font-size:0.72rem; text-transform:uppercase; color:var(--texto-secundario);">Pulso (${res.mesActual})</strong>
-            <div style="font-size:0.78rem; margin-top:5px; line-height:1.45;">
+        ui.pulsoBox.innerHTML = `
+            <strong class="lepa-label-mini">Pulso (${escaparHtml(res.mesActual)})</strong>
+            <div class="lepa-lista-txt">
+                • Recibidas hoy: <strong>${res.asisHoy} de ${res.misHoy.length}</strong> · Con cotización 🔧: <strong>${res.citasConCotizacionHoy.length}</strong><br>
                 • No Show del mes: <strong>${res.noShowMes} (${res.pctNoShowMes}%)</strong><br>
-                • ${cfgAsesor.nombreCompaneroCorto} hoy: <strong>${res.compAsis} de ${res.compHoy.length}</strong> asistencias<br>
+                • ${escaparHtml(cfgAsesor.nombreCompaneroCorto)} hoy: <strong>${res.compAsis} de ${res.compHoy.length}</strong> asistencias<br>
                 • Ventas perdidas mes: <strong>${res.vpMes}</strong>${res.vpMes === 0 ? " <em>(documenta rechazos)</em>" : ""}
             </div>
             ${bloqueObj}
         `;
     }
 
-    if (noticiaBox && noticiaCoatza) {
-        noticiaBox.classList.remove("oculto");
-        noticiaBox.innerHTML = `
-            <strong style="font-size:0.7rem; text-transform:uppercase; color:var(--texto-secundario);">Coatzacoalcos hoy</strong>
-            <div style="font-size:0.76rem; margin-top:4px; line-height:1.35;">
-                <a href="${noticiaCoatza.link}" target="_blank" rel="noopener" style="color:var(--texto-principal); text-decoration:none;">📰 ${noticiaCoatza.titulo}</a>
+    if (ui.noticiaBox && noticiaCoatza) {
+        ui.noticiaBox.classList.remove("oculto");
+        ui.noticiaBox.innerHTML = `
+            <strong class="lepa-label-mini">Coatzacoalcos hoy</strong>
+            <div class="lepa-lista-txt">
+                <a href="${escaparHtml(noticiaCoatza.link)}" target="_blank" rel="noopener" class="lepa-link-noticia">📰 ${escaparHtml(noticiaCoatza.titulo)}</a>
             </div>
         `;
     }
 }
 // #endregion
 
-// #endregion
+// #region 8. MENSAJES PROACTIVOS CASUALES Y API EXPORTADA
 
-// #region 5. MENSAJES ALEATORIOS (10 A 25 MIN) Y ARRANQUE EXPORTADO
+async function mostrarMensajeCasual(forzar = false) {
+    if (!forzar && (document.hidden || estaEnSilencio() || (ui.burbuja && !ui.burbuja.classList.contains("oculto")))) return;
 
-// #region 5.1 MENSAJES CASUALES CON OBJETIVOS EN VIVO
-function mostrarMensajeCasual(forzar = false) {
-    const burbuja = document.getElementById("lepaBurbuja");
-    if (!forzar && (estaEnSilencio() || (burbuja && !burbuja.classList.contains("oculto")))) return;
+    const contenido = await obtenerContenidoLepa();
+    const pool = contenido
+        ? [...contenido.FRASES_AMIGABLES, ...contenido.TIPS_MECANICA, ...contenido.DATOS_CURIOSOS_HYUNDAI]
+        : ["Recuerda revisar tus cotizaciones listas y confirmar horas promesa."];
 
-    const pool = [...FRASES_AMIGABLES, ...TIPS_MECANICA];
     if (climaCoatza.temp !== null) pool.push(climaCoatza.texto);
 
     if (cacheObjetivo) {
-        const fmt = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 });
         if (cacheObjetivo.faltante === 0) {
             pool.push(`¡Felicidades, {nombre}! Ya superaste tu meta del mes (${cacheObjetivo.alcance.toFixed(1)}%). ¡A seguir sumando comisiones!`);
         } else {
-            pool.push(`¡Ánimo, {nombre}! Vas al ${cacheObjetivo.alcance.toFixed(1)}% de tu meta; te faltan ${fmt.format(cacheObjetivo.faltante)} para cerrar al 100%.`);
+            const dias = calcularDiasRestantesMes();
+            const diario = Math.ceil(cacheObjetivo.faltante / dias);
+            pool.push(`¡Ánimo, {nombre}! Vas al ${cacheObjetivo.alcance.toFixed(1)}% de tu meta; te faltan ${FMT_MXN.format(cacheObjetivo.faltante)} (~${FMT_MXN.format(diario)}/día).`);
         }
-        pool.push(`Llevas ${fmt.format(cacheObjetivo.comisionTotal)} acumulados en comisiones (Sábana + Wurth) y ${cacheObjetivo.totalKits} kits vendidos.`);
-        pool.push(`Tu eficiencia Wurth va en ${cacheObjetivo.pctWurth.toFixed(0)}% y Paquete Oro en ${cacheObjetivo.pctPaqueteOro.toFixed(0)}%. ¡Tú puedes subirlo hoy!`);
+        pool.push(`Llevas ${FMT_MXN.format(cacheObjetivo.comisionTotal)} acumulados en comisiones (Sábana + Wurth) y ${cacheObjetivo.totalKits} kits vendidos.`);
+        pool.push(`Tu eficiencia Wurth va en ${cacheObjetivo.pctWurth.toFixed(0)}% y Paquete Oro en ${cacheObjetivo.pctPaqueteOro.toFixed(0)}%. ¡Pregúntame en el Chat IA cómo subirlo!`);
     }
 
-    const elegido = pool[Math.floor(Math.random() * pool.length)].replace("{nombre}", cfgAsesor.nombreCorto);
-    mostrarBurbuja(elegido, null, false);
+    const elegido = pool[Math.floor(Math.random() * pool.length)].replaceAll("{nombre}", cfgAsesor.nombreCorto);
+    mostrarBurbuja(escaparHtml(elegido), null, false);
 }
 
 function programarSiguienteMensajeCasual() {
     if (timerCasual) clearTimeout(timerCasual);
-    const minutosAleatorios = 10 + Math.random() * 15; // Rango de 10 a 25 minutos
+    const minutosAleatorios = 10 + Math.random() * 15;
     timerCasual = setTimeout(() => {
         mostrarMensajeCasual(false);
         programarSiguienteMensajeCasual();
     }, minutosAleatorios * 60 * 1000);
 }
-// #endregion
 
-// #region 5.2 FUNCIONES EXPORTADAS
 export function iniciarLepa(configAsesor) {
     if (configAsesor) cfgAsesor = configAsesor;
+    if (lepaIniciada) return;
+    lepaIniciada = true;
+
     construirInterfazLepa();
     consultarClimaCoatza();
     consultarNoticiaCoatza();
-    setInterval(() => evaluarAlertasOperativas(true), 60 * 1000);
+
+    intervaloAlertas = setInterval(() => evaluarAlertasOperativas(true), 60 * 1000);
+    intervaloClima = setInterval(() => consultarClimaCoatza(true), 45 * 60 * 1000);
     programarSiguienteMensajeCasual();
+    programarSiguienteAparicionVida();
+
+    // Saludo inicial asomándose a los 1.4 segundos si no hay ya una burbuja activa
+    setTimeout(() => {
+        if (vidaLepa.paseosActivos && ui.globo?.classList.contains("oculto") && ui.panel?.classList.contains("oculto")) {
+            ejecutarAsomarseYSaludar(true);
+        }
+    }, 1400);
+
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) evaluarAlertasOperativas(true);
+    });
 }
 
 export function actualizarDatosLepa(citas, historial) {
     if (citas) cacheCitas = citas;
-    if (historial) cacheHistorial = historial;
+    if (historial !== undefined && historial !== null) cacheHistorial = historial;
+    recalcularResumenBase();
     evaluarAlertasOperativas(true);
-    const panel = document.getElementById("lepaPanelInteractivo");
-    if (panel && !panel.classList.contains("oculto")) renderizarPanelLepa();
+    if (ui.panel && !ui.panel.classList.contains("oculto")) {
+        renderizarPanelLepa();
+        renderizarChipsChat();
+    }
 }
 
 export function actualizarObjetivosLepa(resumenObjetivo) {
     cacheObjetivo = resumenObjetivo;
-    const panel = document.getElementById("lepaPanelInteractivo");
-    if (panel && !panel.classList.contains("oculto")) renderizarPanelLepa();
+    if (ui.panel && !ui.panel.classList.contains("oculto")) {
+        renderizarPanelLepa();
+    }
 }
-// #endregion
 
+export function notificarCotizacionesLepa() {
+    if (!cacheCitas || Object.keys(cacheCitas).length === 0) return;
+    recalcularResumenBase();
+    evaluarAlertasOperativas(true);
+    if (ui.panel && !ui.panel.classList.contains("oculto")) {
+        renderizarPanelLepa();
+        renderizarChipsChat();
+    }
+}
+
+/**
+ * Intercepción de Lepa al entregar: si la orden trae una solicitud/nota pendiente,
+ * Lepa aparece con su avatar grande, pregunta si ya la revisó y se la muestra antes de entregar.
+ */
+export function mostrarAlertaSolicitudLepa({ folio, cliente, vehiculo, items = [], onContinuar, onCancelar }) {
+    const prev = document.getElementById("modalLepaSolicitudEntrega");
+    if (prev) prev.remove();
+
+    const listaHTML = items.map(it => {
+        const tipoTag = it.tipo ? `<span class="lepa-sol-tag">${escaparHtml(it.tipo)}</span>` : "";
+        const autorTxt = it.autor ? `<small class="lepa-sol-meta">Anotado por ${escaparHtml(it.autor)}${it.fechaStr ? ` · ${escaparHtml(it.fechaStr)}` : ""}</small>` : "";
+        return `
+            <div class="lepa-sol-item">
+                <div class="lepa-sol-item-top">${tipoTag}<strong>${escaparHtml(it.texto)}</strong></div>
+                ${autorTxt}
+            </div>
+        `;
+    }).join("");
+
+    document.body.insertAdjacentHTML("beforeend", `
+        <div id="modalLepaSolicitudEntrega" class="fondo-modal" style="display:flex; z-index:10050;">
+            <div class="lepa-alerta-entrega-card">
+                <div class="lepa-alerta-entrega-head">
+                    <span class="lepa-alerta-avatar-grande lepa-personaje saltando">${generarSvgLepa("alerta", 96, estiloAvatarActual, true)}</span>
+                    <div>
+                        <div class="lepa-head-titulo">
+                            <strong>¡Aguanta tantito, ${escaparHtml(cfgAsesor.nombreCorto)}!</strong>
+                            <span class="lepa-ia-pill">LEPA</span>
+                        </div>
+                        <p class="lepa-alerta-sub">
+                            Antes de entregar el folio <strong>${escaparHtml(folio)}</strong>
+                            (${escaparHtml(cliente || "Cliente")}${vehiculo ? ` · ${escaparHtml(vehiculo)}` : ""}),
+                            ¿ya revisaste ${items.length > 1 ? "estas solicitudes pendientes" : "esta solicitud que quedó anotada"}?
+                        </p>
+                    </div>
+                </div>
+
+                <div class="lepa-sol-lista">${listaHTML}</div>
+
+                <div class="lepa-alerta-acciones">
+                    <button type="button" id="lepaSolEsperar" class="btn-pildora">Espera, déjame revisarla</button>
+                    <button type="button" id="lepaSolContinuar" class="btn-oscuro">✓ Sí, ya la revisé — Entregar</button>
+                </div>
+            </div>
+        </div>
+    `);
+
+    const modal = document.getElementById("modalLepaSolicitudEntrega");
+    document.getElementById("lepaSolEsperar").addEventListener("click", () => {
+        modal.remove();
+        if (typeof onCancelar === "function") onCancelar();
+    });
+    document.getElementById("lepaSolContinuar").addEventListener("click", () => {
+        modal.remove();
+        if (typeof onContinuar === "function") onContinuar();
+    });
+}
 // #endregion

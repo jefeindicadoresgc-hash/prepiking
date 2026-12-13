@@ -276,6 +276,30 @@
             </div>
         </div>
 
+        <!-- Modal Solicitud para Asesor (clic en cliente) -->
+        <div id="modalSolicitudCita" class="fondo-modal">
+            <div class="caja-modal" style="max-width:450px;">
+                <h3 style="margin-top:0;">📌 Solicitud para el Asesor</h3>
+                <div id="solCitaResumen" style="font-size:0.82rem; color:var(--texto-secundario); margin-bottom:10px;"></div>
+                <label class="portal-etiqueta" style="margin-top:0;">Tipo</label>
+                <div class="sol-chips-tipo" id="solCitaChips">
+                    <button type="button" class="sol-chip activo" data-tipo="Cotizar">Cotizar</button>
+                    <button type="button" class="sol-chip" data-tipo="Resolver">Resolver</button>
+                    <button type="button" class="sol-chip" data-tipo="Avisar cliente">Avisar cliente</button>
+                    <button type="button" class="sol-chip" data-tipo="Garantía">Garantía</button>
+                </div>
+                <label class="portal-etiqueta">Detalle (Lepa se lo recordará al asesor al entregar)</label>
+                <textarea id="solCitaTexto" rows="3" placeholder="Ej. Cotizar balatas o resolver detalle pendiente..." style="width:100%; padding:10px; border-radius:12px; border:1px solid var(--borde-suave); background:var(--fondo-pagina); margin-bottom:14px;"></textarea>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <button type="button" id="btnSolCitaQuitar" class="btn-pildora oculto" style="color:var(--color-error); border-color:var(--color-error);">✓ Quitar solicitud</button>
+                    <div style="display:flex; gap:8px; margin-left:auto;">
+                        <button type="button" id="btnSolCitaCancelar" class="btn-pildora">Cancelar</button>
+                        <button type="button" id="btnSolCitaGuardar" class="btn-oscuro">Guardar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <footer class="riel-inferior" aria-label="Riel de experiencia al cliente">
             <div class="riel-pista" id="railTrack"></div>
         </footer>
@@ -518,13 +542,17 @@
 
             const pintarFilaActiva = (cita, isRezago) => {
                 const clsAsistio = cita.asistio === "Sí" ? 'class="fila-asistio"' : (isRezago ? 'style="background:#faf8f2;"' : "");
+                const sol = cita.solicitud_asesor;
+                const badgeSol = sol && !sol.revisada && sol.texto
+                    ? `<div class="badge-solicitud-fila">📌 ${sol.tipo || "Solicitud"}: ${sol.texto}</div>`
+                    : "";
                 return `
                     <tr ${clsAsistio}>
                         <td>${construirSelectAsesor(cita)}</td>
                         <td>${fechaCorta(cita.Fecha)}</td>
                         <td><input type="text" class="inp-hora-cita" data-folio="${cita.Folio}" data-prev="${cita.Hora || ""}" value="${cita.Hora || ""}" maxlength="5" placeholder="HH:MM" style="width:62px; text-align:center; font-weight:700;"></td>
                         <td>${cita.Folio}</td>
-                        <td>${cita.Cliente || ""}</td>
+                        <td><button type="button" class="btn-nombre-solicitud" data-folio="${cita.Folio}" title="Clic para dejar solicitud al asesor">${cita.Cliente || "Sin nombre"}</button>${badgeSol}</td>
                         <td><strong>${cita.Vehiculo || ""}</strong></td>
                         <td>${cita.VIN || ""}</td>
                         <td><input type="text" class="inp-placas" data-folio="${cita.Folio}" value="${cita.Placas || ""}" style="width:82px; text-align:center;"></td>
@@ -615,7 +643,64 @@
             document.querySelectorAll(".sel-motivo").forEach(el => el.addEventListener("change", (e) => update(ref(db, `citas_diarias/${e.currentTarget.dataset.folio}`), { motivo: e.currentTarget.value })));
             document.querySelectorAll(".sel-reagendo").forEach(el => el.addEventListener("change", (e) => update(ref(db, `citas_diarias/${e.currentTarget.dataset.folio}`), { reagendo: e.currentTarget.value })));
             document.querySelectorAll(".inp-fecha").forEach(el => el.addEventListener("change", (e) => update(ref(db, `citas_diarias/${e.currentTarget.dataset.folio}`), { fechaReagendo: e.currentTarget.value })));
+            document.querySelectorAll(".btn-nombre-solicitud").forEach(el => el.addEventListener("click", (e) => abrirModalSolicitudCita(e.currentTarget.dataset.folio)));
         }
+
+        // Solicitudes desde Control de Citas para el Asesor
+        let folioSolCita = null;
+        let tipoSolCita = "Cotizar";
+
+        function abrirModalSolicitudCita(folio) {
+            folioSolCita = folio;
+            const c = lastData[folio] || {};
+            const sol = c.solicitud_asesor && !c.solicitud_asesor.revisada ? c.solicitud_asesor : null;
+            document.getElementById("solCitaResumen").innerText = `${c.Cliente || "Cliente"} · Folio ${folio} · ${c.Vehiculo || ""}`;
+            tipoSolCita = sol?.tipo || "Cotizar";
+            document.querySelectorAll("#solCitaChips .sol-chip").forEach(ch => ch.classList.toggle("activo", ch.dataset.tipo === tipoSolCita));
+            document.getElementById("solCitaTexto").value = sol?.texto || "";
+            document.getElementById("btnSolCitaQuitar").classList.toggle("oculto", !sol);
+            document.getElementById("modalSolicitudCita").style.display = "flex";
+            setTimeout(() => document.getElementById("solCitaTexto").focus(), 50);
+        }
+
+        document.getElementById("solCitaChips")?.addEventListener("click", (e) => {
+            const chip = e.target.closest(".sol-chip");
+            if (!chip) return;
+            tipoSolCita = chip.dataset.tipo;
+            document.querySelectorAll("#solCitaChips .sol-chip").forEach(ch => ch.classList.toggle("activo", ch === chip));
+        });
+
+        document.getElementById("btnSolCitaCancelar")?.addEventListener("click", () => {
+            document.getElementById("modalSolicitudCita").style.display = "none";
+            folioSolCita = null;
+        });
+
+        document.getElementById("btnSolCitaGuardar")?.addEventListener("click", () => {
+            if (!folioSolCita) return;
+            const texto = document.getElementById("solCitaTexto").value.trim();
+            if (!texto) return alert("Escribe el detalle de la solicitud.");
+            update(ref(db, `citas_diarias/${folioSolCita}`), {
+                solicitud_asesor: {
+                    tipo: tipoSolCita,
+                    texto,
+                    autor: "Control de Citas",
+                    fechaStr: new Date().toLocaleString("es-MX", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }),
+                    ts: Date.now(),
+                    revisada: false
+                }
+            }).then(() => {
+                document.getElementById("modalSolicitudCita").style.display = "none";
+                folioSolCita = null;
+            });
+        });
+
+        document.getElementById("btnSolCitaQuitar")?.addEventListener("click", () => {
+            if (!folioSolCita) return;
+            update(ref(db, `citas_diarias/${folioSolCita}/solicitud_asesor`), { revisada: true, revisadaTs: Date.now() }).then(() => {
+                document.getElementById("modalSolicitudCita").style.display = "none";
+                folioSolCita = null;
+            });
+        });
 
         // Reportar Falla (con protección ?. por si algún elemento no existe)
         document.getElementById("btnReportarFalla")?.addEventListener("click", () => {
