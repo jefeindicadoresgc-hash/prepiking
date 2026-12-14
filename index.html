@@ -30,14 +30,17 @@
             <label class="portal-etiqueta" for="inputClave">Contraseña</label>
             <div class="portal-clave-fila">
                 <input type="password" id="inputClave" class="portal-campo" placeholder="••••" autocomplete="off">
-                <button type="button" class="btn-oscuro" onclick="entrarPorClave()">Entrar</button>
+                <button type="button" id="btnEntrarClave" class="btn-oscuro">Entrar</button>
             </div>
+            <div class="portal-aviso" id="estadoClave"></div>
         </section>
         <!-- #endregion -->
     </main>
 
-    <!-- #region 4. LÓGICA DE ACCESO DIRECTO -->
-    <script>
+    <!-- #region 4. LÓGICA DE ACCESO UNIFICADO (PREPIKING + CONTROL DE ÓRDENES) -->
+    <script type="module">
+        import { buscarUsuarioOrdenes, registrarAccesoOrdenes } from "./js/core/firebase-ordenes.js";
+
         const retos = [
             {
                 antes: "“No es que tengamos poco tiempo, sino que ",
@@ -55,14 +58,18 @@
             }
         ];
 
-        const accesosPorClave = {
-            "YCR":  "PRINCIPAL/asesor.html?u=jared",
-            "YCR0": "PRINCIPAL/asesor.html?u=eugenia",
-            "YCE":  "PRINCIPAL/citas.html",
-            "0520": "https://jefeindicadoresgc-hash.github.io/main/"
+        const accesosDirectos = {
+            "YCR":  { destino: "PRINCIPAL/asesor.html?u=jared", registrarActividad: true },
+            "YCR0": { destino: "PRINCIPAL/asesor.html?u=eugenia", registrarActividad: true },
+            "YCE":  { destino: "PRINCIPAL/citas.html", registrarActividad: true },
+            "0520": { destino: "https://jefeindicadoresgc-hash.github.io/main/", registrarActividad: false }
         };
 
         const reto = retos[Math.floor(Math.random() * retos.length)];
+        const inputClave = document.getElementById("inputClave");
+        const btnEntrar = document.getElementById("btnEntrarClave");
+        const estadoClave = document.getElementById("estadoClave");
+        let validando = false;
 
         function iniciarReto() {
             document.getElementById("fraseReto").innerHTML =
@@ -92,7 +99,7 @@
                 estado.innerText = "Reflexión completada.";
                 document.getElementById("opcionesReto").classList.add("oculto");
                 document.getElementById("claveBox").classList.remove("oculto");
-                setTimeout(() => document.getElementById("inputClave").focus(), 60);
+                setTimeout(() => inputClave.focus(), 60);
             } else {
                 hueco.classList.remove("correcta");
                 estado.className = "portal-aviso error";
@@ -100,20 +107,90 @@
             }
         }
 
-        function entrarPorClave() {
-            const clave = document.getElementById("inputClave").value.trim().toUpperCase();
-            const destino = accesosPorClave[clave];
+        function mostrarAvisoClave(msg, tipo = "") {
+            estadoClave.className = tipo ? `portal-aviso ${tipo}` : "portal-aviso";
+            estadoClave.innerText = msg;
+        }
 
-            if (destino) {
-                window.location.href = destino;
-            } else {
-                alert("Contraseña no reconocida.");
-                document.getElementById("inputClave").value = "";
-                document.getElementById("inputClave").focus();
+        async function entrarPorClave() {
+            if (validando) return;
+            const claveRaw = inputClave.value.trim();
+            if (!claveRaw) {
+                inputClave.focus();
+                return;
+            }
+            const claveUpper = claveRaw.toUpperCase();
+
+            // 1. Accesos directos del portal (Asesores, Control de Citas y Main 0520)
+            const directo = accesosDirectos[claveUpper];
+            if (directo) {
+                validando = true;
+                btnEntrar.disabled = true;
+                btnEntrar.innerText = "Entrando...";
+                if (directo.registrarActividad) {
+                    await Promise.race([
+                        registrarAccesoOrdenes(claveUpper),
+                        new Promise(r => setTimeout(r, 900))
+                    ]);
+                }
+                window.location.href = directo.destino;
+                return;
+            }
+
+            // 2. Respaldo Súper Administrador de Órdenes (2099)
+            if (claveRaw === "2099") {
+                sessionStorage.setItem("hyundai_ordenes_sesion", JSON.stringify({
+                    clave: "2099",
+                    nombre: "Súper Administrador (2099)",
+                    rol: "Administrador",
+                    secciones: ["A", "S", "N", "V", "G", "I"],
+                    esAdmin: true,
+                    esSuperAdmin: true
+                }));
+                window.location.href = "PRINCIPAL/ordenes.html";
+                return;
+            }
+
+            // 3. Usuarios registrados en Control de Órdenes (Firebase: Miguel YCA0, Garantías, Siniestros, etc.)
+            validando = true;
+            btnEntrar.disabled = true;
+            btnEntrar.innerText = "Validando...";
+            mostrarAvisoClave("");
+
+            try {
+                const usuario = await buscarUsuarioOrdenes(claveRaw);
+                if (usuario) {
+                    await registrarAccesoOrdenes(usuario.claveReal);
+                    const esAdmin = usuario.rol === "Administrador";
+                    const esRefacciones = usuario.rol === "Refacciones" || String(usuario.claveReal).toUpperCase() === "YCD0";
+                    sessionStorage.setItem("hyundai_ordenes_sesion", JSON.stringify({
+                        clave: usuario.claveReal,
+                        nombre: usuario.nombre || usuario.claveReal,
+                        rol: esRefacciones ? "Refacciones" : (usuario.rol || "Asesor"),
+                        secciones: Array.isArray(usuario.secciones) ? usuario.secciones : [],
+                        esAdmin,
+                        esRefacciones,
+                        esSuperAdmin: false
+                    }));
+                    window.location.href = "PRINCIPAL/ordenes.html";
+                    return;
+                }
+
+                mostrarAvisoClave("Contraseña no reconocida.", "error");
+                inputClave.value = "";
+                inputClave.focus();
+            } catch (err) {
+                console.error("Error validando clave en Firebase:", err);
+                mostrarAvisoClave("Error de conexión al validar la clave.", "error");
+            } finally {
+                validando = false;
+                btnEntrar.disabled = false;
+                btnEntrar.innerText = "Entrar";
             }
         }
 
-        document.getElementById("inputClave").addEventListener("keydown", (e) => {
+        btnEntrar.addEventListener("click", entrarPorClave);
+        inputClave.addEventListener("keydown", (e) => {
             if (e.key === "Enter") entrarPorClave();
         });
 

@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Control de Citas — Hyundai Coatzacoalcos</title>
     <link rel="stylesheet" href="../CSS/style.css">
-    <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
 </head>
 <body class="pantalla-sistema">
 
@@ -19,6 +18,13 @@
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="9" x2="9" y2="21"/></svg>
                         </span>
                         <span class="action-content" data-content="Prepiking"></span>
+                    </button>
+
+                    <button type="button" class="action" id="btnIrOrdenesCitasDock">
+                        <span class="action-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                        </span>
+                        <span class="action-content" data-content="Órdenes"></span>
                     </button>
 
                     <button type="button" class="action" onclick="location.href='https://jefeindicadoresgc-hash.github.io/CRM-CITAS-/'">
@@ -91,6 +97,9 @@
                     </button>
                     <button type="button" class="btn-icono-tabla" data-view="noshow" title="No Show">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                    </button>
+                    <button type="button" class="btn-icono-tabla" id="btnIrOrdenesCitasBar" title="Órdenes con Pieza Llegó (Por Citar)">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
                     </button>
 
                     <span style="width:1px; height:20px; background:var(--borde-suave); margin:0 4px;"></span>
@@ -196,6 +205,7 @@
                 <label class="portal-etiqueta">Apartado</label>
                 <select id="fallaApartado" class="portal-campo">
                     <option value="Prepiking">Prepiking</option>
+                    <option value="Control de Órdenes">Control de Órdenes</option>
                     <option value="Carga de Excel">Carga de Excel</option>
                     <option value="Sleeping Over">Sleeping Over</option>
                     <option value="No Show">No Show</option>
@@ -310,7 +320,9 @@
         // #region 4.1 FIREBASE Y LEPA
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-app.js";
         import { getDatabase, ref, onValue, update, get, set } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
-        import { iniciarLepa, actualizarDatosLepa } from "../js/lepa.js";
+        import { iniciarLepa, actualizarDatosLepa } from "../js/lepa/lepa.js";
+        import { cargarXlsx } from "../js/core/loaders.js";
+        import { sincronizarVerificadorLlegadas } from "../js/ordenes/verificador.js";
 
         const app = initializeApp({
             apiKey: "AIzaSyA-x8ZZvJXAOK7Q18PVWPybmfPZ7xDBNHo",
@@ -320,15 +332,23 @@
         });
         const db = getDatabase(app);
 
-        let listaMotivos = [];
+        const CACHE_CITAS_KEY = "hyundai_cache_citas_v1";
+        let listaMotivos = ["Se le hizo tarde", "Canceló la cita"];
         let lastData = {};
+        let vistaActual = "prepiking";
+        let lepaLista = false;
 
-        iniciarLepa({
-            id: "",
-            nombreCorto: "Control de Citas",
-            companero: "",
-            nombreCompaneroCorto: "Equipo"
-        });
+        // Diferir Lepa para evitar lag al primer pintado
+        setTimeout(() => {
+            iniciarLepa({
+                id: "",
+                nombreCorto: "Control de Citas",
+                companero: "",
+                nombreCompaneroCorto: "Equipo"
+            });
+            lepaLista = true;
+            if (Object.keys(lastData).length > 0) actualizarDatosLepa(lastData, {});
+        }, 2500);
         // #endregion
 
         // #region 4.2 NAVEGACIÓN, MENÚ RETRAÍBLE, ZOOM Y RIEL
@@ -338,13 +358,33 @@
             noshow: "Control de Citas · No Show"
         };
 
+        // Navegación multi-página en la misma pestaña para liberar 100% de RAM en PCs de 4 GB
+        function irAOrdenesCitas() {
+            sessionStorage.setItem("hyundai_ordenes_sesion", JSON.stringify({
+                clave: "YCE",
+                nombre: "Control de Citas",
+                rol: "Asesor",
+                esAdmin: false,
+                esRefacciones: false,
+                modoCitas: true,
+                secciones: ["N", "G"],
+                volverUrl: "citas.html",
+                volverTexto: "Control de Citas"
+            }));
+            window.location.href = "ordenes.html";
+        }
+        document.getElementById("btnIrOrdenesCitasDock")?.addEventListener("click", irAOrdenesCitas);
+        document.getElementById("btnIrOrdenesCitasBar")?.addEventListener("click", irAOrdenesCitas);
+
         function cambiarVista(vista) {
+            vistaActual = vista;
             document.querySelectorAll(".action[data-view], .btn-icono-tabla[data-view]").forEach(btn => {
                 btn.classList.toggle("activa", btn.dataset.view === vista);
             });
             document.querySelectorAll('[id^="vista-"]').forEach(sec => sec.classList.add("oculto"));
             document.getElementById(`vista-${vista}`)?.classList.remove("oculto");
             document.getElementById("tituloVista").innerText = titulos[vista] || "Control de Citas";
+            renderizarCitas(lastData);
         }
 
         document.querySelectorAll("[data-view]").forEach(el => {
@@ -384,27 +424,44 @@
             "La lealtad del cliente no tiene precio. – Jeffrey Gitomer",
             "Una cita bien confirmada asegura una recepción sin contratiempos."
         ];
-        document.getElementById("railTrack").innerHTML = [...frases, ...frases].map(f => `<span>✦ ${f}</span>`).join("");
+        document.getElementById("railTrack").innerHTML = `<span>✦ ${frases[Math.floor(Math.random() * frases.length)]}</span>`;
         // #endregion
 
-        // #region 4.3 ESCUCHA DE FIREBASE Y CARGA DE EXCEL
-        onValue(ref(db, "config_prepiking/motivos"), (snapshot) => {
-            listaMotivos = snapshot.val() || ["Se le hizo tarde", "Canceló la cita"];
-            renderizarCitas(lastData);
-        });
+        // #region 4.3 ESCUCHA DE FIREBASE Y CARGA DE EXCEL (CON CACHÉ LOCAL Y XLSX BAJO DEMANDA)
+        // Pintado instantáneo desde caché local
+        try {
+            const cacheLocal = localStorage.getItem(CACHE_CITAS_KEY);
+            if (cacheLocal) {
+                lastData = JSON.parse(cacheLocal) || {};
+                if (Object.keys(lastData).length > 0) renderizarCitas(lastData);
+            }
+        } catch { /* sin caché previa */ }
+
+        // Motivos de No Show: una sola lectura (en vez de listener permanente)
+        get(ref(db, "config_prepiking/motivos")).then((snapshot) => {
+            const val = snapshot.val();
+            if (Array.isArray(val) && val.length > 0) {
+                listaMotivos = val;
+                if (vistaActual === "noshow") renderizarCitas(lastData);
+            }
+        }).catch(() => {});
 
         onValue(ref(db, "citas_diarias"), (snapshot) => {
             lastData = snapshot.val() || {};
-            renderizarCitas(lastData);
-            actualizarDatosLepa(lastData, {});
+            try { localStorage.setItem(CACHE_CITAS_KEY, JSON.stringify(lastData)); } catch { /* cuota llena */ }
+            if (vistaActual !== "ordenes") renderizarCitas(lastData);
+            if (lepaLista) actualizarDatosLepa(lastData, {});
+            // Verificación automática ultra-ligera de órdenes citadas vs asistencias en Prepiking
+            sincronizarVerificadorLlegadas(lastData, db);
         });
 
-        document.getElementById("excelFile").addEventListener("change", function (e) {
+        document.getElementById("excelFile").addEventListener("change", async function (e) {
             const file = e.target.files[0];
             if (!file) return;
-            const reader = new FileReader();
-            reader.onload = function (evt) {
-                const data = new Uint8Array(evt.target.result);
+            try {
+                const XLSX = await cargarXlsx();
+                const buffer = await file.arrayBuffer();
+                const data = new Uint8Array(buffer);
                 const wb = XLSX.read(data, { type: "array", cellDates: true });
                 const sheet = wb.Sheets[wb.SheetNames[0]];
                 const jsonDatos = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
@@ -432,32 +489,33 @@
                         };
                     }
                 }
-                get(ref(db, "citas_diarias")).then(snap => {
-                    const dbA = snap.val() || {};
-                    const act = {};
-                    for (const f in nReg) {
-                        if (!dbA[f]) {
-                            act[f] = nReg[f];
-                        } else if (dbA[f].asistio === "No" || dbA[f].Fecha !== nReg[f].Fecha) {
-                            const asesorExcel = (nReg[f].Asesor && nReg[f].Asesor !== "Sin Asesor")
-                                ? nReg[f].Asesor
-                                : (dbA[f].Asesor || "Sin Asesor");
-                            act[f] = {
-                                ...nReg[f],
-                                Asesor: asesorExcel,
-                                comentarios: dbA[f].comentarios || ""
-                            };
-                        }
+                const dbA = lastData || {};
+                const act = {};
+                for (const f in nReg) {
+                    if (!dbA[f]) {
+                        act[f] = nReg[f];
+                    } else if (dbA[f].asistio === "No" || dbA[f].Fecha !== nReg[f].Fecha) {
+                        const asesorExcel = (nReg[f].Asesor && nReg[f].Asesor !== "Sin Asesor")
+                            ? nReg[f].Asesor
+                            : (dbA[f].Asesor || "Sin Asesor");
+                        act[f] = {
+                            ...nReg[f],
+                            Asesor: asesorExcel,
+                            comentarios: dbA[f].comentarios || ""
+                        };
                     }
-                    if (Object.keys(act).length > 0) {
-                        update(ref(db, "citas_diarias"), act).then(() => alert("Excel cargado y citas reagendadas actualizadas."));
-                    } else {
-                        alert("Todos los folios ya existían y no hubo reagendos.");
-                    }
-                });
-            };
-            reader.readAsArrayBuffer(file);
-            e.target.value = "";
+                }
+                if (Object.keys(act).length > 0) {
+                    await update(ref(db, "citas_diarias"), act);
+                    alert("Excel cargado y citas reagendadas actualizadas.");
+                } else {
+                    alert("Todos los folios ya existían y no hubo reagendos.");
+                }
+            } catch (err) {
+                alert("Error al leer el archivo Excel: " + err.message);
+            } finally {
+                e.target.value = "";
+            }
         });
         // #endregion
 
@@ -498,13 +556,6 @@
         }
 
         function renderizarCitas(datos) {
-            const tbodyPre = document.getElementById("tbody-prepiking");
-            const tbodySleep = document.getElementById("tbody-sleeping");
-            const tbodyNo = document.getElementById("tbody-noshow");
-            tbodyPre.innerHTML = "";
-            tbodySleep.innerHTML = "";
-            tbodyNo.innerHTML = "";
-
             const arrFull = Object.values(datos).filter(c => c && c.Fecha);
             if (arrFull.length === 0) {
                 document.getElementById("mesActualLabel").innerText = "Sin datos registrados";
@@ -536,9 +587,6 @@
             document.getElementById("countNoHoy").innerText = arrHoyFull.filter(c => c.asistio === "No").length;
 
             const arrActive = arrFull.filter(c => !c.oculto);
-            const arrPre = arrActive.filter(c => c.asistio !== "No" && c.Fecha === maxDateStr).sort((a, b) => (a.Hora || "").localeCompare(b.Hora || ""));
-            const arrSleeping = arrActive.filter(c => c.asistio !== "No" && c.Fecha !== maxDateStr).sort((a, b) => fechaAEntero(a.Fecha) - fechaAEntero(b.Fecha) || (a.Hora || "").localeCompare(b.Hora || ""));
-            const arrNoShow = arrActive.filter(c => c.asistio === "No" && c.Fecha.endsWith(maxMonthYear)).sort((a, b) => fechaAEntero(b.Fecha) - fechaAEntero(a.Fecha));
 
             const pintarFilaActiva = (cita, isRezago) => {
                 const clsAsistio = cita.asistio === "Sí" ? 'class="fila-asistio"' : (isRezago ? 'style="background:#faf8f2;"' : "");
@@ -564,87 +612,104 @@
                 `;
             };
 
-            tbodyPre.innerHTML = arrPre.map(c => pintarFilaActiva(c, false)).join("");
-            tbodySleep.innerHTML = arrSleeping.map(c => pintarFilaActiva(c, true)).join("");
-
-            tbodyNo.innerHTML = arrNoShow.map(cita => {
-                const ase = cita.Asesor || "Sin Asesor";
-                const nom = ase.includes("-") ? ase.split("-")[1].trim().split(" ").slice(0, 2).join(" ") : ase;
-                const opts = `<option value="">Selecciona...</option>` + listaMotivos.map(m => `<option value="${m}" ${cita.motivo === m ? "selected" : ""}>${m}</option>`).join("");
-                let fShowResumida = "No registrado";
-                if (cita.fechaHoraNoShow) {
-                    const fp = cita.fechaHoraNoShow.split(" ");
-                    if (fp.length > 1) {
-                        const fHora = fp[1].split(":");
-                        fShowResumida = `${fp[0]} ${fHora[0]}:${fHora[1]}`;
-                    } else {
-                        fShowResumida = cita.fechaHoraNoShow;
+            // Renderizado perezoso: solo dibuja la pestaña visible actualmente
+            if (vistaActual === "prepiking") {
+                const arrPre = arrActive
+                    .filter(c => c.asistio !== "No" && c.Fecha === maxDateStr)
+                    .sort((a, b) => (a.Hora || "").localeCompare(b.Hora || ""));
+                document.getElementById("tbody-prepiking").innerHTML = arrPre.map(c => pintarFilaActiva(c, false)).join("");
+            } else if (vistaActual === "sleeping") {
+                const arrSleeping = arrActive
+                    .filter(c => c.asistio !== "No" && c.Fecha !== maxDateStr)
+                    .sort((a, b) => fechaAEntero(a.Fecha) - fechaAEntero(b.Fecha) || (a.Hora || "").localeCompare(b.Hora || ""));
+                document.getElementById("tbody-sleeping").innerHTML = arrSleeping.map(c => pintarFilaActiva(c, true)).join("");
+            } else if (vistaActual === "noshow") {
+                const arrNoShow = arrActive
+                    .filter(c => c.asistio === "No" && c.Fecha.endsWith(maxMonthYear))
+                    .sort((a, b) => fechaAEntero(b.Fecha) - fechaAEntero(a.Fecha));
+                document.getElementById("tbody-noshow").innerHTML = arrNoShow.map(cita => {
+                    const ase = cita.Asesor || "Sin Asesor";
+                    const nom = ase.includes("-") ? ase.split("-")[1].trim().split(" ").slice(0, 2).join(" ") : ase;
+                    const opts = `<option value="">Selecciona...</option>` + listaMotivos.map(m => `<option value="${m}" ${cita.motivo === m ? "selected" : ""}>${m}</option>`).join("");
+                    let fShowResumida = "No registrado";
+                    if (cita.fechaHoraNoShow) {
+                        const fp = cita.fechaHoraNoShow.split(" ");
+                        if (fp.length > 1) {
+                            const fHora = fp[1].split(":");
+                            fShowResumida = `${fp[0]} ${fHora[0]}:${fHora[1]}`;
+                        } else {
+                            fShowResumida = cita.fechaHoraNoShow;
+                        }
                     }
-                }
-                const faltaInfo = !cita.motivo || !cita.reagendo || (cita.reagendo === "Sí" && !cita.fechaReagendo);
-                const cls = faltaInfo ? 'class="row-warning"' : "";
-                return `
-                    <tr ${cls}>
-                        <td><strong>${nom}</strong></td>
-                        <td><strong>${fechaCorta(cita.Fecha)}</strong></td>
-                        <td>${cita.Folio}</td>
-                        <td>${cita.Cliente || ""}</td>
-                        <td>${cita.Vehiculo || ""}</td>
-                        <td>${cita.Placas || ""}</td>
-                        <td><select class="sel-motivo" data-folio="${cita.Folio}">${opts}</select></td>
-                        <td>
-                            <select class="sel-reagendo" data-folio="${cita.Folio}">
-                                <option value="">¿Reagendó?</option>
-                                <option value="Sí" ${cita.reagendo === "Sí" ? "selected" : ""}>Sí</option>
-                                <option value="No" ${cita.reagendo === "No" ? "selected" : ""}>No</option>
-                            </select>
-                        </td>
-                        <td><input type="date" class="inp-fecha" data-folio="${cita.Folio}" value="${cita.fechaReagendo || ""}"></td>
-                        <td style="color:var(--color-error); font-weight:600;">${fShowResumida}</td>
-                    </tr>
-                `;
-            }).join("");
-
-            asignarEventos();
+                    const faltaInfo = !cita.motivo || !cita.reagendo || (cita.reagendo === "Sí" && !cita.fechaReagendo);
+                    const cls = faltaInfo ? 'class="row-warning"' : "";
+                    return `
+                        <tr ${cls}>
+                            <td><strong>${nom}</strong></td>
+                            <td><strong>${fechaCorta(cita.Fecha)}</strong></td>
+                            <td>${cita.Folio}</td>
+                            <td>${cita.Cliente || ""}</td>
+                            <td>${cita.Vehiculo || ""}</td>
+                            <td>${cita.Placas || ""}</td>
+                            <td><select class="sel-motivo" data-folio="${cita.Folio}">${opts}</select></td>
+                            <td>
+                                <select class="sel-reagendo" data-folio="${cita.Folio}">
+                                    <option value="">¿Reagendó?</option>
+                                    <option value="Sí" ${cita.reagendo === "Sí" ? "selected" : ""}>Sí</option>
+                                    <option value="No" ${cita.reagendo === "No" ? "selected" : ""}>No</option>
+                                </select>
+                            </td>
+                            <td><input type="date" class="inp-fecha" data-folio="${cita.Folio}" value="${cita.fechaReagendo || ""}"></td>
+                            <td style="color:var(--color-error); font-weight:600;">${fShowResumida}</td>
+                        </tr>
+                    `;
+                }).join("");
+            }
         }
         // #endregion
 
-        // #region 4.5 EVENTOS DE TABLA, REPORTAR FALLA Y MODAL ALTA RÁPIDA (SIN CITA / GARANTÍA)
-        function asignarEventos() {
-            document.querySelectorAll(".sel-asesor-cita").forEach(el => {
-                el.addEventListener("change", (e) => {
-                    const folio = e.currentTarget.dataset.folio;
-                    const nuevoAsesor = e.currentTarget.value;
-                    update(ref(db, `citas_diarias/${folio}`), { Asesor: nuevoAsesor });
-                });
-            });
+        // #region 4.5 EVENTOS DE TABLA (DELEGACIÓN ÚNICA), REPORTAR FALLA Y MODAL ALTA RÁPIDA
+        const areaTrabajoEl = document.getElementById("areaTrabajo");
+        areaTrabajoEl.addEventListener("input", (e) => {
+            if (!e.target.classList.contains("inp-hora-cita")) return;
+            let v = e.target.value.replace(/[^0-9]/g, "");
+            if (v.length > 2) v = v.slice(0, 2) + ":" + v.slice(2);
+            e.target.value = v.slice(0, 5);
+        });
 
-            document.querySelectorAll(".inp-hora-cita").forEach(el => {
-                el.addEventListener("input", (e) => {
-                    let v = e.target.value.replace(/[^0-9]/g, "");
-                    if (v.length > 2) v = v.slice(0, 2) + ":" + v.slice(2);
-                    e.target.value = v.slice(0, 5);
-                });
-                el.addEventListener("change", (e) => {
-                    const target = e.currentTarget;
-                    const val = target.value.trim();
-                    if (!/^([01]\d|2[0-3]):([0-5]\d)$/.test(val)) {
-                        alert("Formato de hora inválido. Usa HH:MM (ej. 09:30).");
-                        target.value = target.dataset.prev || "";
-                        return;
-                    }
-                    target.dataset.prev = val;
-                    update(ref(db, `citas_diarias/${target.dataset.folio}`), { Hora: val });
-                });
-            });
+        areaTrabajoEl.addEventListener("change", (e) => {
+            const t = e.target;
+            const folio = t.dataset?.folio;
+            if (!folio) return;
 
-            document.querySelectorAll(".inp-placas").forEach(el => el.addEventListener("change", (e) => update(ref(db, `citas_diarias/${e.currentTarget.dataset.folio}`), { Placas: e.currentTarget.value.toUpperCase() })));
-            document.querySelectorAll(".inp-comentario").forEach(el => el.addEventListener("change", (e) => update(ref(db, `citas_diarias/${e.currentTarget.dataset.folio}`), { comentarios: e.currentTarget.value })));
-            document.querySelectorAll(".sel-motivo").forEach(el => el.addEventListener("change", (e) => update(ref(db, `citas_diarias/${e.currentTarget.dataset.folio}`), { motivo: e.currentTarget.value })));
-            document.querySelectorAll(".sel-reagendo").forEach(el => el.addEventListener("change", (e) => update(ref(db, `citas_diarias/${e.currentTarget.dataset.folio}`), { reagendo: e.currentTarget.value })));
-            document.querySelectorAll(".inp-fecha").forEach(el => el.addEventListener("change", (e) => update(ref(db, `citas_diarias/${e.currentTarget.dataset.folio}`), { fechaReagendo: e.currentTarget.value })));
-            document.querySelectorAll(".btn-nombre-solicitud").forEach(el => el.addEventListener("click", (e) => abrirModalSolicitudCita(e.currentTarget.dataset.folio)));
-        }
+            if (t.classList.contains("sel-asesor-cita")) {
+                update(ref(db, `citas_diarias/${folio}`), { Asesor: t.value });
+            } else if (t.classList.contains("inp-hora-cita")) {
+                const val = t.value.trim();
+                if (!/^([01]\d|2[0-3]):([0-5]\d)$/.test(val)) {
+                    alert("Formato de hora inválido. Usa HH:MM (ej. 09:30).");
+                    t.value = t.dataset.prev || "";
+                    return;
+                }
+                t.dataset.prev = val;
+                update(ref(db, `citas_diarias/${folio}`), { Hora: val });
+            } else if (t.classList.contains("inp-placas")) {
+                update(ref(db, `citas_diarias/${folio}`), { Placas: t.value.toUpperCase() });
+            } else if (t.classList.contains("inp-comentario")) {
+                update(ref(db, `citas_diarias/${folio}`), { comentarios: t.value });
+            } else if (t.classList.contains("sel-motivo")) {
+                update(ref(db, `citas_diarias/${folio}`), { motivo: t.value });
+            } else if (t.classList.contains("sel-reagendo")) {
+                update(ref(db, `citas_diarias/${folio}`), { reagendo: t.value });
+            } else if (t.classList.contains("inp-fecha")) {
+                update(ref(db, `citas_diarias/${folio}`), { fechaReagendo: t.value });
+            }
+        });
+
+        areaTrabajoEl.addEventListener("click", (e) => {
+            const btnSol = e.target.closest(".btn-nombre-solicitud");
+            if (btnSol) abrirModalSolicitudCita(btnSol.dataset.folio);
+        });
 
         // Solicitudes desde Control de Citas para el Asesor
         let folioSolCita = null;

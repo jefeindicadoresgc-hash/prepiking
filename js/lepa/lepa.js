@@ -88,7 +88,7 @@ const vidaLepa = {
     timerVida: null,
     timerOcultar: null,
     hoverPausa: false,
-    paseosActivos: localStorage.getItem(PASEOS_ACTIVOS_KEY) !== "0"
+    paseosActivos: localStorage.getItem(PASEOS_ACTIVOS_KEY) === "1"
 };
 
 const ui = {};
@@ -1995,13 +1995,14 @@ export function iniciarLepa(configAsesor) {
     lepaIniciada = true;
 
     construirInterfazLepa();
-    consultarClimaCoatza();
-    consultarNoticiaCoatza();
 
-    intervaloAlertas = setInterval(() => evaluarAlertasOperativas(true), 60 * 1000);
-    intervaloClima = setInterval(() => consultarClimaCoatza(true), 45 * 60 * 1000);
-    programarSiguienteMensajeCasual();
-    programarSiguienteAparicionVida();
+    intervaloAlertas = setInterval(() => {
+        if (!document.hidden) evaluarAlertasOperativas(true);
+    }, 120 * 1000);
+    if (vidaLepa.paseosActivos) {
+        programarSiguienteMensajeCasual();
+        programarSiguienteAparicionVida();
+    }
 
     // Saludo inicial asomándose a los 1.4 segundos si no hay ya una burbuja activa
     setTimeout(() => {

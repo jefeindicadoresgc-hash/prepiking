@@ -109,7 +109,7 @@ function cargarHtml2Pdf() {
 // #region 2.1 ESTILOS CSS DEL MODAL Y HOJA A4
 const estilosModal = `
     <style>
-        .modal-presupuesto-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 10000; align-items: center; justify-content: center; backdrop-filter: blur(5px); }
+        .modal-presupuesto-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.78); z-index: 10000; align-items: center; justify-content: center; }
         .modal-presupuesto-wrapper { background: #e0e0e0; padding: 20px; border-radius: 8px; position: relative; max-height: 95vh; overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,0.5); }
 
         .pres-controles { display: flex; justify-content: flex-end; gap: 10px; margin-bottom: 15px; }

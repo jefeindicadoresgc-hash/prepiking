@@ -2,7 +2,9 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-app.js";
 import { getDatabase, ref, onValue, update, get, set } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
 import { getFirestore, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore.js";
-import { iniciarLepa, actualizarDatosLepa, actualizarObjetivosLepa, notificarCotizacionesLepa, mostrarAlertaSolicitudLepa } from "./lepa.js";
+import { iniciarLepa, actualizarDatosLepa, actualizarObjetivosLepa, notificarCotizacionesLepa, mostrarAlertaSolicitudLepa } from "../lepa/lepa.js";
+import { sincronizarVerificadorLlegadas } from "../ordenes/verificador.js";
+import { cargarChartJs } from "../core/loaders.js";
 
 const app = initializeApp({
     apiKey: "AIzaSyA-x8ZZvJXAOK7Q18PVWPybmfPZ7xDBNHo",
@@ -76,6 +78,13 @@ if (contenedorPrincipal) {
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="9" x2="9" y2="21"/></svg>
                         </span>
                         <span class="action-content" data-content="Prepiking"></span>
+                    </button>
+
+                    <button type="button" class="action" id="btnIrOrdenesAsesor">
+                        <span class="action-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                        </span>
+                        <span class="action-content" data-content="Órdenes"></span>
                     </button>
 
                     <button type="button" class="action" data-view="perdidas">
@@ -423,6 +432,7 @@ document.body.insertAdjacentHTML("beforeend", `
             <label class="portal-etiqueta">Apartado</label>
             <select id="fallaApartado" class="portal-campo">
                 <option value="Prepiking">Prepiking</option>
+                <option value="Control de Órdenes">Control de Órdenes</option>
                 <option value="Cotización / Presupuesto">Cotización / Presupuesto</option>
                 <option value="Sleeping Over">Sleeping Over</option>
                 <option value="No Show">No Show</option>
@@ -535,6 +545,58 @@ const titulosPorVista = {
     tareas: `Tareas · ${ASESOR.nombreCorto}`
 };
 
+// Navegación multi-página en la misma pestaña para liberar 100% de RAM en PCs de 4 GB
+document.getElementById("btnIrOrdenesAsesor")?.addEventListener("click", () => {
+    sessionStorage.setItem("hyundai_ordenes_sesion", JSON.stringify({
+        clave: ASESOR.clave || ASESOR.id,
+        nombre: ASESOR.nombreCorto,
+        rol: "Asesor",
+        esAdmin: false,
+        esRefacciones: false,
+        modoCitas: false,
+        secciones: ["N", "S", "V", "A"],
+        seccionesPedido: ["N"],
+        filtrarPorAsesor: ASESOR.id,
+        volverUrl: window.location.href,
+        volverTexto: "Prepiking"
+    }));
+    window.location.href = "ordenes.html";
+});
+
+let historialSuscrito = false;
+function asegurarHistorialCompletado() {
+    if (historialSuscrito) return;
+    historialSuscrito = true;
+    onValue(ref(db, "historial_completado"), (snapshot) => {
+        datosHistorialCache = snapshot.val() || {};
+        if (vistaActual === "perdidas") renderizarVentasPerdidas();
+        if (vistaActual === "graficas") renderizarGraficasAsesor();
+        if (lepaAsesorLista) actualizarDatosLepa(datosCitasCache, datosHistorialCache);
+    });
+}
+
+let comisionesSuscritas = false;
+function asegurarComisionesApp() {
+    if (comisionesSuscritas) return;
+    comisionesSuscritas = true;
+    onSnapshot(collection(dbFirestore, "comisiones_app"), (snapshot) => {
+        const live = { caratula: {}, kpi_config: {}, kpi_data: {}, kpi_lineas_data: {}, servicios_data: {}, historial_auditorias: {} };
+        snapshot.forEach(doc => {
+            const d = doc.data()?.datos || {};
+            if (doc.id === "datos_caratula") live.caratula = d;
+            if (doc.id === "kpi_config") live.kpi_config = d;
+            if (doc.id === "kpi_data") live.kpi_data = d;
+            if (doc.id === "kpi_lineas_data") live.kpi_lineas_data = d;
+            if (doc.id === "servicios_data") live.servicios_data = d;
+            if (doc.id === "historial_auditorias") live.historial_auditorias = d;
+        });
+        datosComisionesCache = live;
+        if (vistaActual === "objetivo") renderizarObjetivosAsesor();
+    }, (error) => {
+        console.error("Error leyendo comisiones_app:", error);
+    });
+}
+
 function cambiarVista(vista) {
     vistaActual = vista;
     const esVistaOperativa = ["prepiking", "companero", "sleeping", "noshow"].includes(vista);
@@ -553,12 +615,17 @@ function cambiarVista(vista) {
     document.getElementById(`vista-${vista}`)?.classList.remove("oculto");
     document.getElementById("tituloVista").innerText = titulosPorVista[vista] || ASESOR.nombreCorto;
 
-    // Lazy Render: solo dibuja lo pesado cuando el usuario entra a esa pestaña
-    if (vista === "graficas") {
+    // Lazy Render & Lazy Data: solo dibuja la pestaña visible actualmente
+    if (esVistaOperativa) {
+        renderizarTablasAsesor();
+    } else if (vista === "graficas") {
+        asegurarHistorialCompletado();
         setTimeout(() => renderizarGraficasAsesor(), 40);
     } else if (vista === "perdidas") {
+        asegurarHistorialCompletado();
         renderizarVentasPerdidas();
     } else if (vista === "objetivo") {
+        asegurarComisionesApp();
         renderizarObjetivosAsesor();
     }
 
@@ -610,19 +677,30 @@ setInterval(actualizarReloj, 1000);
 actualizarReloj();
 
 document.getElementById("railTrack").innerHTML =
-    [...frasesExperiencia, ...frasesExperiencia].map(f => `<span>✦ ${f}</span>`).join("");
+    `<span>✦ ${frasesExperiencia[Math.floor(Math.random() * frasesExperiencia.length)]}</span>`;
 
-iniciarLepa(ASESOR);
+let lepaAsesorLista = false;
+setTimeout(() => {
+    iniciarLepa(ASESOR);
+    lepaAsesorLista = true;
+    if (Object.keys(datosCitasCache).length > 0) {
+        actualizarDatosLepa(datosCitasCache, datosHistorialCache);
+    }
+}, 2200);
 
-// Re-pintar tablas y avisar a Lepa en cuanto lleguen o cambien cotizaciones de Refacciones
-if (typeof window.suscribirCotizacionesRefacciones === "function") {
-    window.suscribirCotizacionesRefacciones(() => {
-        if (Object.keys(datosCitasCache).length > 0) renderizarTablasAsesor();
-        if (vistaActual === "perdidas") renderizarVentasPerdidas();
-        if (vistaActual === "graficas") renderizarGraficasAsesor();
-        notificarCotizacionesLepa();
-    });
-}
+// Cargar migracion.js (Firestore Refacciones) de forma diferida para no frenar el arranque en Celeron
+setTimeout(() => {
+    import("./migracion.js").then(() => {
+        if (typeof window.suscribirCotizacionesRefacciones === "function") {
+            window.suscribirCotizacionesRefacciones(() => {
+                if (Object.keys(datosCitasCache).length > 0) renderizarTablasAsesor();
+                if (vistaActual === "perdidas") renderizarVentasPerdidas();
+                if (vistaActual === "graficas") renderizarGraficasAsesor();
+                if (lepaAsesorLista) notificarCotizacionesLepa();
+            });
+        }
+    }).catch(err => console.warn("No se pudo cargar migracion.js:", err));
+}, 1800);
 // #endregion
 
 // #endregion
@@ -656,49 +734,27 @@ onValue(ref(db, "citas_diarias"), (snapshot) => {
     renderizarTablasAsesor();
     if (vistaActual === "graficas") renderizarGraficasAsesor();
     if (vistaActual === "perdidas") renderizarVentasPerdidas();
-    actualizarDatosLepa(datosCitasCache, datosHistorialCache);
+    if (lepaAsesorLista) actualizarDatosLepa(datosCitasCache, datosHistorialCache);
+    // Verificación automática ultra-ligera de llegadas de órdenes citadas
+    sincronizarVerificadorLlegadas(datosCitasCache, db);
 }, (error) => {
     console.error("Error leyendo citas_diarias:", error);
     document.getElementById("tbody-prepiking").innerHTML =
         `<tr><td colspan="14" style="text-align:center; color:#b83227; padding:18px;">Error al conectar con Firebase: ${error.message}</td></tr>`;
 });
 
-// 3. Prioridad 2 (diferida 1.5s para no competir con Prepiking al arrancar)
+// 3. Prioridad 2 (solo datos ligeros del arranque; Órdenes, Historial y Comisiones se cargan bajo demanda)
 setTimeout(() => {
-    onValue(ref(db, `${ASESOR.rutaDiccionario}/dict_piezas`), (snap) => {
+    get(ref(db, `${ASESOR.rutaDiccionario}/dict_piezas`)).then((snap) => {
         listaAprendizajePiezas = snap.val() || ["Frenos", "Llantas", "Batería"];
         document.getElementById("dictPiezas").innerHTML = listaAprendizajePiezas.map(p => `<option value="${p}">`).join("");
-    });
+    }).catch(() => {});
 
     onValue(ref(db, `notas_asesor/${ASESOR.id}`), (snap) => {
         notasAsesorCache = snap.val() || {};
         renderizarNotasAsesor();
     });
-
-    onValue(ref(db, "historial_completado"), (snapshot) => {
-        datosHistorialCache = snapshot.val() || {};
-        if (vistaActual === "perdidas") renderizarVentasPerdidas();
-        if (vistaActual === "graficas") renderizarGraficasAsesor();
-        actualizarDatosLepa(datosCitasCache, datosHistorialCache);
-    });
-
-    onSnapshot(collection(dbFirestore, "comisiones_app"), (snapshot) => {
-        const live = { caratula: {}, kpi_config: {}, kpi_data: {}, kpi_lineas_data: {}, servicios_data: {}, historial_auditorias: {} };
-        snapshot.forEach(doc => {
-            const d = doc.data()?.datos || {};
-            if (doc.id === "datos_caratula") live.caratula = d;
-            if (doc.id === "kpi_config") live.kpi_config = d;
-            if (doc.id === "kpi_data") live.kpi_data = d;
-            if (doc.id === "kpi_lineas_data") live.kpi_lineas_data = d;
-            if (doc.id === "servicios_data") live.servicios_data = d;
-            if (doc.id === "historial_auditorias") live.historial_auditorias = d;
-        });
-        datosComisionesCache = live;
-        renderizarObjetivosAsesor();
-    }, (error) => {
-        console.error("Error leyendo comisiones_app:", error);
-    });
-}, 1500);
+}, 1200);
 // #endregion
 
 // #region 7. MOTOR DE RENDERIZADO
@@ -890,11 +946,51 @@ function renderizarTablasAsesor() {
         </button>
     `;
 
-    tbodyPrepiking.innerHTML = arrPrepiking.length === 0
-        ? `<tr><td colspan="14" style="text-align:center; color:var(--texto-secundario); padding:20px;">Sin citas activas para ${ASESOR.nombreCorto}.</td></tr>`
-        : arrPrepiking.map(cita => {
-            const btnCotiza = renderBotonRefacciones(cita.VIN, cita.Fecha, "dia");
-            const clsAsistio = cita.asistio === "Sí" ? 'class="fila-asistio"' : "";
+    // Renderizado perezoso (Modo PC Ligera): solo construye el DOM de la pestaña visible
+    if (vistaActual === "prepiking") {
+        tbodyPrepiking.innerHTML = arrPrepiking.length === 0
+            ? `<tr><td colspan="14" style="text-align:center; color:var(--texto-secundario); padding:20px;">Sin citas activas para ${ASESOR.nombreCorto}.</td></tr>`
+            : arrPrepiking.map(cita => {
+                const btnCotiza = renderBotonRefacciones(cita.VIN, cita.Fecha, "dia");
+                const clsAsistio = cita.asistio === "Sí" ? 'class="fila-asistio"' : "";
+                return `
+                    <tr ${clsAsistio}>
+                        <td style="text-align:center;">${btnCotiza}</td>
+                        <td>${fechaCorta(cita.Fecha)}</td>
+                        <td><strong>${cita.Hora || ""}</strong></td>
+                        <td>${cita.Folio}</td>
+                        <td>${renderCeldaClienteConSolicitud(cita)}</td>
+                        <td><strong>${cita.Vehiculo || ""}</strong></td>
+                        <td><input type="text" class="inp-placas" data-folio="${cita.Folio}" value="${cita.Placas || ""}" style="width:86px; text-align:center;"></td>
+                        <td>${cita.Servicio || ""}</td>
+                        <td>${construirSelectTipo(cita)}</td>
+                        <td style="text-align:center; color:var(--texto-secundario);">${cita.estatus || "—"}</td>
+                        <td>
+                            <select class="sel-asistencia" data-folio="${cita.Folio}" data-cliente="${cita.Cliente || ""}" data-prev="${cita.asistio || ""}" data-hora="${cita.Hora || ""}">
+                                <option value="">Pendiente...</option>
+                                <option value="Sí" ${cita.asistio === "Sí" ? "selected" : ""}>Sí Asistió</option>
+                                <option value="No" ${cita.asistio === "No" ? "selected" : ""}>No Asistió</option>
+                            </select>
+                        </td>
+                        <td>
+                            <select class="sel-calif" data-folio="${cita.Folio}" ${cita.asistio !== "Sí" ? "disabled" : ""}>
+                                <option value="">Calificar...</option>
+                                <option value="molesto" ${cita.calif === "molesto" ? "selected" : ""}>Molesto</option>
+                                <option value="dudoso" ${cita.calif === "dudoso" ? "selected" : ""}>Dudoso</option>
+                                <option value="contento" ${cita.calif === "contento" ? "selected" : ""}>Contento</option>
+                                <option value="excelente" ${cita.calif === "excelente" ? "selected" : ""}>Excelente</option>
+                            </select>
+                        </td>
+                        <td><textarea rows="1" class="inp-comentario textarea-comentario" data-folio="${cita.Folio}" placeholder="Escribe aquí...">${cita.comentarios || ""}</textarea></td>
+                        <td>${btnEntregarHTML(cita.Folio)}</td>
+                    </tr>
+                `;
+            }).join("");
+    } else if (vistaActual === "sleeping") {
+        tbodySleep.innerHTML = arrSleep.map(cita => {
+            const sinSegReciente = !cita.ultimo_seguimiento_ts || (Date.now() - cita.ultimo_seguimiento_ts) > 86400000;
+            const btnCotiza = renderBotonRefacciones(cita.VIN, cita.Fecha, "sleeping");
+            const clsAsistio = cita.asistio === "Sí" ? 'class="fila-asistio"' : 'style="background:#faf8f2;"';
             return `
                 <tr ${clsAsistio}>
                     <td style="text-align:center;">${btnCotiza}</td>
@@ -923,88 +1019,51 @@ function renderizarTablasAsesor() {
                             <option value="excelente" ${cita.calif === "excelente" ? "selected" : ""}>Excelente</option>
                         </select>
                     </td>
-                    <td><textarea rows="1" class="inp-comentario textarea-comentario" data-folio="${cita.Folio}" placeholder="Escribe aquí...">${cita.comentarios || ""}</textarea></td>
+                    <td><button type="button" class="btn-pildora btn-seguimiento" data-folio="${cita.Folio}" style="padding:5px 12px; font-size:0.76rem; ${sinSegReciente ? "border-color:#b83227; color:#b83227; font-weight:700;" : ""}">Bitácora</button></td>
                     <td>${btnEntregarHTML(cita.Folio)}</td>
                 </tr>
             `;
         }).join("");
-
-    tbodySleep.innerHTML = arrSleep.map(cita => {
-        const sinSegReciente = !cita.ultimo_seguimiento_ts || (Date.now() - cita.ultimo_seguimiento_ts) > 86400000;
-        const btnCotiza = renderBotonRefacciones(cita.VIN, cita.Fecha, "sleeping");
-        const clsAsistio = cita.asistio === "Sí" ? 'class="fila-asistio"' : 'style="background:#faf8f2;"';
-        return `
-            <tr ${clsAsistio}>
-                <td style="text-align:center;">${btnCotiza}</td>
-                <td>${fechaCorta(cita.Fecha)}</td>
-                <td><strong>${cita.Hora || ""}</strong></td>
-                <td>${cita.Folio}</td>
-                <td>${renderCeldaClienteConSolicitud(cita)}</td>
-                <td><strong>${cita.Vehiculo || ""}</strong></td>
-                <td><input type="text" class="inp-placas" data-folio="${cita.Folio}" value="${cita.Placas || ""}" style="width:86px; text-align:center;"></td>
-                <td>${cita.Servicio || ""}</td>
-                <td>${construirSelectTipo(cita)}</td>
-                <td style="text-align:center; color:var(--texto-secundario);">${cita.estatus || "—"}</td>
-                <td>
-                    <select class="sel-asistencia" data-folio="${cita.Folio}" data-cliente="${cita.Cliente || ""}" data-prev="${cita.asistio || ""}" data-hora="${cita.Hora || ""}">
-                        <option value="">Pendiente...</option>
-                        <option value="Sí" ${cita.asistio === "Sí" ? "selected" : ""}>Sí Asistió</option>
-                        <option value="No" ${cita.asistio === "No" ? "selected" : ""}>No Asistió</option>
-                    </select>
-                </td>
-                <td>
-                    <select class="sel-calif" data-folio="${cita.Folio}" ${cita.asistio !== "Sí" ? "disabled" : ""}>
-                        <option value="">Calificar...</option>
-                        <option value="molesto" ${cita.calif === "molesto" ? "selected" : ""}>Molesto</option>
-                        <option value="dudoso" ${cita.calif === "dudoso" ? "selected" : ""}>Dudoso</option>
-                        <option value="contento" ${cita.calif === "contento" ? "selected" : ""}>Contento</option>
-                        <option value="excelente" ${cita.calif === "excelente" ? "selected" : ""}>Excelente</option>
-                    </select>
-                </td>
-                <td><button type="button" class="btn-pildora btn-seguimiento" data-folio="${cita.Folio}" style="padding:5px 12px; font-size:0.76rem; ${sinSegReciente ? "border-color:#b83227; color:#b83227; font-weight:700;" : ""}">Bitácora</button></td>
-                <td>${btnEntregarHTML(cita.Folio)}</td>
-            </tr>
-        `;
-    }).join("");
-
-    tbodyComp.innerHTML = citasCompanero.map(cita => {
-        const btnCotiza = renderBotonRefacciones(cita.VIN, cita.Fecha, "dia");
-        const clsAsistio = cita.asistio === "Sí" ? 'class="fila-asistio"' : "";
-        const tipoDet = detectarTipoServicio(cita) || "—";
-        return `
-            <tr ${clsAsistio}>
-                <td style="text-align:center;">${btnCotiza}</td>
-                <td>${fechaCorta(cita.Fecha)}</td>
-                <td><strong>${cita.Hora || ""}</strong></td>
-                <td>${cita.Folio}</td>
-                <td>${cita.Cliente || ""}</td>
-                <td><strong>${cita.Vehiculo || ""}</strong></td>
-                <td><strong>${cita.Placas || "S/P"}</strong></td>
-                <td>${cita.Servicio || ""}</td>
-                <td><strong>${tipoDet}</strong></td>
-                <td style="text-align:center; color:var(--texto-secundario);">${cita.estatus || "—"}</td>
-                <td>${cita.asistio || "Pendiente"}</td>
-                <td>${cita.calif ? cita.calif.toUpperCase() : "Sin calificar"}</td>
-                <td>${cita.comentarios || "-"}</td>
-            </tr>
-        `;
-    }).join("");
-
-    tbodyNoShow.innerHTML = misNoShowHoy.length === 0
-        ? `<tr><td colspan="9" style="text-align:center; color:var(--texto-secundario); padding:20px;">Sin No Show registrados hoy (${fechaCorta(maxDateStr)}).</td></tr>`
-        : misNoShowHoy.map(cita => `
-            <tr>
-                <td>${fechaCorta(cita.Fecha)}</td>
-                <td><strong>${cita.Hora || ""}</strong></td>
-                <td>${cita.Folio}</td>
-                <td>${cita.Cliente || ""}</td>
-                <td><strong>${cita.Vehiculo || ""}</strong></td>
-                <td><strong>${cita.Placas || "S/P"}</strong></td>
-                <td>${cita.Servicio || ""}</td>
-                <td style="color:var(--color-error); font-weight:600;">${cita.fechaHoraNoShow || "Registrado"}</td>
-                <td><button type="button" class="btn-pildora btn-regresar-noshow" data-folio="${cita.Folio}" style="padding:5px 12px; font-size:0.76rem;">↩ Regresar a Prepiking</button></td>
-            </tr>
-        `).join("");
+    } else if (vistaActual === "companero") {
+        tbodyComp.innerHTML = citasCompanero.map(cita => {
+            const btnCotiza = renderBotonRefacciones(cita.VIN, cita.Fecha, "dia");
+            const clsAsistio = cita.asistio === "Sí" ? 'class="fila-asistio"' : "";
+            const tipoDet = detectarTipoServicio(cita) || "—";
+            return `
+                <tr ${clsAsistio}>
+                    <td style="text-align:center;">${btnCotiza}</td>
+                    <td>${fechaCorta(cita.Fecha)}</td>
+                    <td><strong>${cita.Hora || ""}</strong></td>
+                    <td>${cita.Folio}</td>
+                    <td>${cita.Cliente || ""}</td>
+                    <td><strong>${cita.Vehiculo || ""}</strong></td>
+                    <td><strong>${cita.Placas || "S/P"}</strong></td>
+                    <td>${cita.Servicio || ""}</td>
+                    <td><strong>${tipoDet}</strong></td>
+                    <td style="text-align:center; color:var(--texto-secundario);">${cita.estatus || "—"}</td>
+                    <td>${cita.asistio || "Pendiente"}</td>
+                    <td>${cita.calif ? cita.calif.toUpperCase() : "Sin calificar"}</td>
+                    <td>${cita.comentarios || "-"}</td>
+                </tr>
+            `;
+        }).join("");
+    } else if (vistaActual === "noshow") {
+        tbodyNoShow.innerHTML = misNoShowHoy.length === 0
+            ? `<tr><td colspan="9" style="text-align:center; color:var(--texto-secundario); padding:20px;">Sin No Show registrados hoy (${fechaCorta(maxDateStr)}).</td></tr>`
+            : misNoShowHoy.map(cita => `
+                <tr>
+                    <td>${fechaCorta(cita.Fecha)}</td>
+                    <td><strong>${cita.Hora || ""}</strong></td>
+                    <td>${cita.Folio}</td>
+                    <td>${cita.Cliente || ""}</td>
+                    <td><strong>${cita.Vehiculo || ""}</strong></td>
+                    <td><strong>${cita.Placas || "S/P"}</strong></td>
+                    <td>${cita.Servicio || ""}</td>
+                    <td style="color:var(--color-error); font-weight:600;">${cita.fechaHoraNoShow || "Registrado"}</td>
+                    <td><button type="button" class="btn-pildora btn-regresar-noshow" data-folio="${cita.Folio}" style="padding:5px 12px; font-size:0.76rem;">↩ Regresar a Prepiking</button></td>
+                </tr>
+            `).join("");
+    }
 
     document.querySelectorAll(".textarea-comentario").forEach(autoAjustarTextarea);
     actualizarSelectorFoliosNotas([...arrPrepiking, ...arrSleep]);
@@ -1524,7 +1583,10 @@ async function renderizarGraficasAsesor() {
     const canvasEf = document.getElementById("chartAsesorEfectivas");
     const canvasNs = document.getElementById("chartAsesorNoShow");
     const selectMes = document.getElementById("grafMesSelect");
-    if (!canvasPre || !canvasEf || !canvasNs || !selectMes || typeof Chart === "undefined") return;
+    if (!canvasPre || !canvasEf || !canvasNs || !selectMes) return;
+    if (typeof Chart === "undefined") {
+        try { await cargarChartJs(); } catch { return; }
+    }
 
     if (!selectMes.dataset.bound) {
         selectMes.dataset.bound = "1";

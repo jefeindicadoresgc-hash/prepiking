@@ -642,18 +642,15 @@ td select {
 
 .riel-pista {
     display: flex;
-    gap: 44px;
+    justify-content: center;
+    width: 100%;
+    gap: 24px;
     white-space: nowrap;
-    padding-left: 20px;
+    padding: 0 20px;
     font-size: 0.82rem;
     color: var(--texto-secundario);
-    will-change: transform;
-    animation: mover-riel 28s linear infinite;
-}
-
-@keyframes mover-riel {
-    0% { transform: translate3d(0, 0, 0); }
-    100% { transform: translate3d(-50%, 0, 0); }
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 /* #endregion */
 
@@ -2077,5 +2074,14 @@ td select {
 .nota-del-btn:hover {
     color: var(--color-error);
     background: #fbeae8;
+}
+
+/* Modo PC Ligera (Celeron / 4 GB RAM): desactiva animaciones SVG infinitas en reposo */
+.lepa-svg,
+.lepa-svg *,
+.lepa-llamador,
+.lepa-llamador * {
+    animation: none !important;
+    will-change: auto !important;
 }
 /* #endregion */
