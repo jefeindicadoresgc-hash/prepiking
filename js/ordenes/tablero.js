@@ -23,7 +23,8 @@ import {
     obtenerImporteFila,
     extraerPlacasFila,
     extraerVinFila,
-    copiarTablaHtml
+    copiarTablaHtml,
+    mostrarToast
 } from "../core/utils-ordenes.js";
 import {
     cargarCacheExcelLocal,
@@ -31,7 +32,7 @@ import {
     subirExcelANube,
     exportarOrdenesVisiblesAExcel
 } from "./excel.js";
-import { renderizarAlertaLepaAdmin } from "./alerta-lepa.js";
+import { renderizarAlertaLepaAdmin, renderizarPresionOrdenesSinComentario } from "./alerta-lepa.js";
 import { montarCapaFlotanteOrdenes } from "./modales.js";
 import {
     SVG_FILTRO,
@@ -140,6 +141,7 @@ export function montarModuloOrdenes(contenedor, configInicial = {}) {
     const elCtrlEstatusWrap = q("#ord-ctrl-estatus-wrap");
     const elCtrlEstatus = q("#ord-ctrl-estatus");
     const elCtrlOrdenar = q("#ord-ctrl-ordenar");
+    const elBtnToggleAll = q("#ord-btn-toggle-all");
     const elBtnResetCtrl = q("#ord-btn-reset-ctrl");
     const elFilterBanner = q("#ord-filter-banner");
     const elFiltrosSeccion = q("#ord-filtros-seccion");
@@ -281,6 +283,7 @@ export function montarModuloOrdenes(contenedor, configInicial = {}) {
 
         const global = { total: 0, ok: 0, warn: 0, alert: 0, bo: 0, dinero: 0, dineroOk: 0, dineroWarn: 0, dineroAlert: 0, dineroBO: 0 };
         const asesoresSet = new Set();
+        const ordenesSinCom3d = [];
         const busqNorm = normalizarTexto(filtrosRapidos.busqueda);
         indiceOrdenesVisibles = new Map();
 
@@ -307,11 +310,18 @@ export function montarModuloOrdenes(contenedor, configInicial = {}) {
             const vin = extraerVinFila(fila);
             const nombreCliente = String(fila["Nombre"] || "Sin Nombre");
 
+            // Contabilizar órdenes con >= 3 días sin comentario para presión operativa de Lepa
+            const sinComentario = !String(notas.observaciones || "").trim();
+            if (dias >= 3 && sinComentario) {
+                ordenesSinCom3d.push({ orden, nombre: nombreCliente, dias, letra });
+            }
+
             if (filtrosRapidos.asesor && asesorLimpio !== filtrosRapidos.asesor) return;
             if (filtrosRapidos.semaforo !== "todos" && semaforo !== filtrosRapidos.semaforo) return;
             if (filtrosRapidos.estatus !== "todos") {
+                if (filtrosRapidos.estatus === "__SIN_COM_3D__" && !(dias >= 3 && sinComentario)) return;
                 if (filtrosRapidos.estatus === "__VACIO__" && notas.estatus_pieza) return;
-                if (filtrosRapidos.estatus !== "__VACIO__" && notas.estatus_pieza !== filtrosRapidos.estatus) return;
+                if (filtrosRapidos.estatus !== "__VACIO__" && filtrosRapidos.estatus !== "__SIN_COM_3D__" && notas.estatus_pieza !== filtrosRapidos.estatus) return;
             }
             if (busqNorm) {
                 const hay = `${orden} ${normalizarTexto(nombreCliente)} ${normalizarTexto(placas)} ${normalizarTexto(vin)} ${normalizarTexto(asesorLimpio)} ${normalizarTexto(notas.comentario)} ${normalizarTexto(notas.observaciones)}`;
@@ -365,6 +375,28 @@ export function montarModuloOrdenes(contenedor, configInicial = {}) {
 
         programarDatalist();
         if (!preventRender) renderizarTablero(secciones);
+
+        // Guardar resumen ligero para Lepa en Prepiking + presionar si hay órdenes >= 3 días sin comentar
+        if (!cfg.esAdmin && !cfg.esRefacciones && !cfg.modoCitas && cfg.rol !== "Visor") {
+            const claveResumen = normalizarTexto(cfg.filtrarPorAsesor || cfg.clave || cfg.nombre);
+            try {
+                localStorage.setItem(`lepa_ordenes_sin_com_${claveResumen}`, JSON.stringify({
+                    total: ordenesSinCom3d.length,
+                    top: ordenesSinCom3d.sort((a, b) => b.dias - a.dias).slice(0, 3),
+                    ts: Date.now()
+                }));
+            } catch { /* sin storage */ }
+
+            renderizarPresionOrdenesSinComentario({
+                ordenesSinCom: ordenesSinCom3d,
+                nombre: cfg.nombre,
+                onFiltrarSinCom: () => {
+                    filtrosRapidos.estatus = "__SIN_COM_3D__";
+                    elCtrlEstatus.value = "__SIN_COM_3D__";
+                    if (rawExcelData) analizarDatos(rawExcelData);
+                }
+            });
+        }
     }
 
     function renderizarTablero(secciones) {
@@ -449,6 +481,11 @@ export function montarModuloOrdenes(contenedor, configInicial = {}) {
         seccionesConDatos.forEach(key => {
             if (seccionesAbiertas.has(key)) renderizarTablaSeccion(key);
         });
+
+        // Botón rápido Expandir/Colapsar todas (muy útil para Admin con buena PC)
+        elBtnToggleAll.classList.toggle("oculto", seccionesConDatos.length <= 1);
+        const todasAbiertas = seccionesConDatos.length > 0 && seccionesConDatos.every(k => seccionesAbiertas.has(k));
+        elBtnToggleAll.textContent = todasAbiertas ? "⇕ Colapsar todas" : "⇕ Expandir todas";
     }
 
     function renderizarTablaSeccion(key) {
@@ -572,6 +609,18 @@ export function montarModuloOrdenes(contenedor, configInicial = {}) {
         for (const k in ordenPorSeccion) delete ordenPorSeccion[k];
         if (datosGlobales) renderizarTablero(datosGlobales);
     });
+    elBtnToggleAll.addEventListener("click", () => {
+        if (!datosGlobales) return;
+        const conDatos = obtenerOrdenSecciones().filter(k => datosGlobales[k]?.ordenes.length > 0);
+        const todasAbiertas = conDatos.length > 0 && conDatos.every(k => seccionesAbiertas.has(k));
+        if (todasAbiertas) {
+            seccionesAbiertas.clear();
+        } else {
+            conDatos.forEach(k => seccionesAbiertas.add(k));
+        }
+        renderizarTablero(datosGlobales);
+    });
+
     elBtnResetCtrl.addEventListener("click", () => {
         Object.assign(filtrosRapidos, { busqueda: "", asesor: "", semaforo: "todos", estatus: "todos" });
         elCtrlBuscar.value = "";
@@ -758,8 +807,15 @@ export function montarModuloOrdenes(contenedor, configInicial = {}) {
         dbNotas[ordenKey] = nuevaNota;
         if (!notasInicialesListas || !rawExcelData) return;
 
-        const cambioCritico = (previa.estatus_pieza || "") !== (nuevaNota.estatus_pieza || "") ||
-            normalizarTexto(previa.comentario || "") !== normalizarTexto(nuevaNota.comentario || "");
+        const cambioComentario = (previa.observaciones || "") !== (nuevaNota.observaciones || "");
+        const cambioEstatus = (previa.estatus_pieza || "") !== (nuevaNota.estatus_pieza || "");
+        const cambioCritico = cambioEstatus ||
+            normalizarTexto(previa.comentario || "") !== normalizarTexto(nuevaNota.comentario || "") ||
+            filtrosRapidos.estatus === "__SIN_COM_3D__";
+
+        const letra = String(ordenKey || "").charAt(0);
+        const sortActivo = ordenPorSeccion[letra] || ordenGlobal;
+        const requiereReordenPorFecha = sortActivo.campo === "fecha" && (cambioComentario || cambioEstatus);
 
         if (cambioCritico || cfg.esRefacciones || cfg.modoCitas) {
             const escribiendo = Boolean(document.activeElement?.classList?.contains("ord-cell-input"));
@@ -767,6 +823,23 @@ export function montarModuloOrdenes(contenedor, configInicial = {}) {
             if (escribiendo) actualizarFilaEnDom(ordenKey, nuevaNota);
         } else {
             actualizarFilaEnDom(ordenKey, nuevaNota);
+            if (requiereReordenPorFecha && seccionesAbiertas.has(letra)) {
+                renderizarTablaSeccion(letra);
+            }
+        }
+
+        // Feedback visual instantáneo en tiempo real para el Administrador cuando otro usuario edita
+        if (cfg.esAdmin && (cambioComentario || cambioEstatus)) {
+            const autorMod = nuevaNota.modificado_por || "";
+            if (autorMod && autorMod !== cfg.nombre) {
+                mostrarToast(`✏️ ${autorMod} actualizó ${ordenKey}`);
+            }
+            const trRow = q(`#ord-row-${CSS.escape(ordenKey)}`);
+            if (trRow) {
+                trRow.classList.remove("ord-row-live-updated");
+                void trRow.offsetWidth;
+                trRow.classList.add("ord-row-live-updated");
+            }
         }
     };
 

@@ -298,6 +298,42 @@ window.obtenerCotizacionPorVin = function (vin, fechaCita = "", modo = "dia") {
     return vinNorm ? (mapaCotizacionesPorVin.get(vinNorm) || null) : null;
 };
 
+function claveVistasCotizacionesHoy() {
+    return `lepa_cotizaciones_vistas_${obtenerFechaLocalClave()}`;
+}
+
+function registrarCotizacionVista(vinNorm) {
+    if (!vinNorm) return;
+    try {
+        const k = claveVistasCotizacionesHoy();
+        const prev = JSON.parse(localStorage.getItem(k) || "[]");
+        if (!prev.includes(vinNorm)) {
+            prev.push(vinNorm);
+            localStorage.setItem(k, JSON.stringify(prev));
+        }
+    } catch { /* sin storage */ }
+    window.dispatchEvent(new CustomEvent("lepa:cotizacion-vista", { detail: { vin: vinNorm } }));
+}
+
+window.fueCotizacionVistaHoy = function (vin) {
+    const vinNorm = normalizarVin(vin);
+    if (!vinNorm) return false;
+    try {
+        const arr = JSON.parse(localStorage.getItem(claveVistasCotizacionesHoy()) || "[]");
+        return arr.includes(vinNorm);
+    } catch {
+        return false;
+    }
+};
+
+window.obtenerMinutosEsperaCotizacion = function (vin, fechaCita = "", modo = "dia") {
+    const cot = window.obtenerCotizacionPorVin(vin, fechaCita, modo);
+    if (!cot) return 0;
+    const ts = obtenerTimestampCotizacion(cot);
+    if (!ts) return 0;
+    return Math.max(0, Math.floor((Date.now() - ts) / 60000));
+};
+
 window.suscribirCotizacionesRefacciones = function (callback) {
     if (typeof callback !== "function") return () => {};
     suscriptoresCotizaciones.add(callback);
@@ -373,6 +409,7 @@ window.abrirPresupuesto = async function (vin, btnElement) {
 
     const enCache = mapaCotizacionesPorVin.get(vinNorm);
     if (enCache) {
+        registrarCotizacionVista(vinNorm);
         mostrarModalPresupuesto(enCache);
         return;
     }
@@ -399,6 +436,7 @@ window.abrirPresupuesto = async function (vin, btnElement) {
 
         const data = querySnapshot.docs[0].data();
         guardarCotizacionEnMapa(data);
+        registrarCotizacionVista(vinNorm);
         mostrarModalPresupuesto(data);
     } catch (error) {
         console.error("Error en Firestore:", error);

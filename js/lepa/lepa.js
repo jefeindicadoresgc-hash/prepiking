@@ -1741,7 +1741,7 @@ function construirInterfazLepa() {
 // #region 7. GLOBO DE CÓMIC, TRIVIAS SIN REPETICIÓN Y PANEL PULSO
 
 function mostrarBurbuja(htmlTexto, idUnico = null, esUrgente = false, traerAlFrente = true) {
-    if (!esUrgente && estaEnSilencio()) return;
+    if (estaEnSilencio()) return;
     alertaActualId = idUnico;
     if (!ui.globo || !ui.burbujaTexto) return;
 
@@ -1789,29 +1789,68 @@ async function cargarTriviaAleatoria() {
         .join("");
 }
 
+function obtenerCotizacionesSinVerAtrasadas() {
+    if (!resumenBase || resumenBase.esControlCitas) return [];
+    const lista = [];
+    for (let i = 0; i < resumenBase.citasConCotizacionHoy.length; i++) {
+        const c = resumenBase.citasConCotizacionHoy[i];
+        const vista = typeof window.fueCotizacionVistaHoy === "function" && window.fueCotizacionVistaHoy(c.VIN);
+        if (vista) continue;
+        const mins = typeof window.obtenerMinutosEsperaCotizacion === "function"
+            ? window.obtenerMinutosEsperaCotizacion(c.VIN, c.Fecha, "dia")
+            : 0;
+        if (mins >= 20) {
+            lista.push({ cita: c, minutos: mins });
+        }
+    }
+    return lista.sort((a, b) => b.minutos - a.minutos);
+}
+
+function obtenerOrdenesSinCom3dGuardadas() {
+    if (!cfgAsesor.id) return { total: 0, top: [] };
+    try {
+        const raw = localStorage.getItem(`lepa_ordenes_sin_com_${String(cfgAsesor.id).toUpperCase()}`);
+        if (!raw) return { total: 0, top: [] };
+        const parsed = JSON.parse(raw);
+        // Vigente por 18 horas
+        if (parsed && parsed.ts && (Date.now() - parsed.ts) < 18 * 3600000) {
+            return { total: parsed.total || 0, top: Array.isArray(parsed.top) ? parsed.top : [] };
+        }
+    } catch { /* sin datos */ }
+    return { total: 0, top: [] };
+}
+
+function obtenerMinutosSinRecibirNinguno() {
+    if (!resumenBase || !resumenBase.esHoyReal || resumenBase.esControlCitas) return null;
+    if (resumenBase.misHoy.length === 0 || resumenBase.asisHoy > 0) return null;
+    const validas = resumenBase.misHoyPendientes.filter(x => x.minsCita >= 0);
+    if (validas.length === 0) return null;
+    validas.sort((a, b) => a.minsCita - b.minsCita);
+    const ahora = new Date();
+    const minsAhora = ahora.getHours() * 60 + ahora.getMinutes();
+    const diff = minsAhora - validas[0].minsCita;
+    if (diff < 25) return null;
+    return { minutos: diff, horaPrimera: validas[0].cita.Hora || "", totalHoy: resumenBase.misHoy.length };
+}
+
 async function evaluarAlertasOperativas(mostrarBurbujaSiHay = true) {
     if (document.hidden && mostrarBurbujaSiHay) return;
-
-    const avisoObjKey = `lepa_aviso_objetivos_v1_${cfgAsesor.id}`;
-    const faltaConfirmarObj = Boolean(cfgAsesor.id) && !localStorage.getItem(avisoObjKey);
-
-    if (mostrarBurbujaSiHay && faltaConfirmarObj) {
-        if (ui.btnLeido) ui.btnLeido.innerText = "✓ Enterado";
-        mostrarBurbuja(
-            `<strong>¡Novedad, ${escaparHtml(cfgAsesor.nombreCorto)}!</strong> Ya tienes disponible el apartado de <strong>Objetivo</strong> y el nuevo <strong>Chat IA de Lepa</strong> para orientarte en vivo.`,
-            "aviso_objetivos_v1",
-            true
-        );
-        return;
-    }
 
     const res = resumenBase;
     if (!res) return;
 
     const leidos = obtenerLeidosHoy();
     const retrasadas = obtenerRetrasadasAhora();
-    const pendientes = retrasadas.filter(r => !leidos.includes(`retraso_${r.cita.Folio}`));
-    const totalAlertas = pendientes.length + (res.esControlCitas ? res.noShowIncompletos.length : res.sleepingSinBitacora.length);
+    const pendientesRetraso = retrasadas.filter(r => !leidos.includes(`retraso_${r.cita.Folio}`));
+    const sinRecibir = obtenerMinutosSinRecibirNinguno();
+    const cotsSinVer = obtenerCotizacionesSinVerAtrasadas();
+    const ordenesSinCom = obtenerOrdenesSinCom3dGuardadas();
+
+    const totalAlertas =
+        pendientesRetraso.length +
+        cotsSinVer.length +
+        (ordenesSinCom.total > 0 ? 1 : 0) +
+        (res.esControlCitas ? res.noShowIncompletos.length : res.sleepingSinBitacora.length);
 
     hayAlertasActivas = totalAlertas > 0;
     if (ui.badge) {
@@ -1827,62 +1866,91 @@ async function evaluarAlertasOperativas(mostrarBurbujaSiHay = true) {
 
     if (!mostrarBurbujaSiHay) return;
 
-    if (pendientes.length > 0) {
-        const primera = pendientes[0];
+    // Sin saludos ni mensajes de relleno: SOLO presiona cuando hay algo real detenido
+    const fechaHoy = obtenerFechaLocalISO();
+
+    // 1. Lleva rato desde su primera cita y sigue con 0 clientes recibidos
+    if (sinRecibir) {
+        const ceroId = `sin_recibir_${fechaHoy}_${Math.floor(sinRecibir.minutos / 30)}`;
+        if (!leidos.includes(ceroId)) {
+            mostrarBurbuja(
+                `<strong>⏰ Atención, ${escaparHtml(cfgAsesor.nombreCorto)}:</strong> ya pasaron <strong>${sinRecibir.minutos} min</strong> desde tu primera cita (${escaparHtml(sinRecibir.horaPrimera)}) y aún no recibes ningún cliente (0 de ${sinRecibir.totalHoy}). Marca asistencia o No Show.`,
+                ceroId,
+                true
+            );
+            return;
+        }
+    }
+
+    // 2. Cita puntual retrasada ≥ 20 min sin recibir
+    if (pendientesRetraso.length > 0) {
+        const primera = pendientesRetraso[0];
         mostrarBurbuja(
-            `<strong>¡Ey, ${escaparHtml(cfgAsesor.nombreCorto)}!</strong> El folio <strong>${escaparHtml(primera.cita.Folio)}</strong> (${escaparHtml(primera.cita.Hora)}) ya lleva ${primera.minutos} min sin llegar. ¿Le echamos un toque?`,
+            `<strong>⏰ Folio ${escaparHtml(primera.cita.Folio)} (${escaparHtml(primera.cita.Hora)})</strong> lleva <strong>${primera.minutos} min</strong> sin marcar recepción. Confirma llegada o registra No Show.`,
             `retraso_${primera.cita.Folio}`,
             true
         );
         return;
     }
 
-    // Aviso proactivo si hay cotizaciones del día listas hoy
-    if (!res.esControlCitas && res.citasConCotizacionHoy.length > 0) {
-        const cotId = `cot_listas_${obtenerFechaLocalISO()}_${res.citasConCotizacionHoy.length}`;
+    // 3. Cotizaciones de Refacciones esperando ≥ 20 min sin que el asesor las abra
+    if (!res.esControlCitas && cotsSinVer.length > 0) {
+        const masVieja = cotsSinVer[0];
+        const cotId = `cot_sin_ver_${fechaHoy}_${masVieja.cita.Folio}_${Math.floor(masVieja.minutos / 30)}`;
         if (!leidos.includes(cotId)) {
-            const c = res.citasConCotizacionHoy[0];
             mostrarBurbuja(
-                `<strong>¡Psst, ${escaparHtml(cfgAsesor.nombreCorto)}!</strong> Ya cayeron <strong>${res.citasConCotizacionHoy.length}</strong> cotización(es) de hoy en Refacciones 🔧 (como el folio <strong>${escaparHtml(c.Folio)}</strong>).`,
+                `<strong>🔧 Cotización sin revisar:</strong> tienes <strong>${cotsSinVer.length}</strong> presupuesto(s) de Refacciones sin abrir (Folio <strong>${escaparHtml(masVieja.cita.Folio)}</strong> lleva ${masVieja.minutos} min). Ábrelo para cotizar al cliente.`,
                 cotId,
-                false
+                true
             );
             return;
         }
     }
 
-    // Resumen de cierre (5:30 PM en adelante, en minutos del día y fecha local)
-    const ahora = new Date();
-    const minsAhora = ahora.getHours() * 60 + ahora.getMinutes();
-    const fechaHoy = obtenerFechaLocalISO(ahora);
-    const cierreId = `cierre_${fechaHoy}`;
-    if (minsAhora >= (17 * 60 + 30) && !leidos.includes(cierreId)) {
-        mostrarBurbuja(
-            `<strong>Ya casi cerramos, ${escaparHtml(cfgAsesor.nombreCorto)} 🙌</strong> Llevas ${res.asisHoy} de ${res.misHoy.length} citas recibidas hoy. ¡Buen jale!`,
-            cierreId,
-            false
-        );
-        return;
+    // 4. Órdenes abiertas con ≥ 3 días sin comentarios
+    if (!res.esControlCitas && ordenesSinCom.total > 0) {
+        const ej = ordenesSinCom.top[0];
+        const ordId = `ord_sin_com_${fechaHoy}_${ordenesSinCom.total}`;
+        if (!leidos.includes(ordId)) {
+            const detalleEj = ej ? ` (ej. <strong>${escaparHtml(ej.orden)}</strong> con ${ej.dias} días)` : "";
+            mostrarBurbuja(
+                `<strong>📋 Órdenes sin comentar:</strong> tienes <strong>${ordenesSinCom.total}</strong> orden(es) con ≥ 3 días sin comentario${detalleEj}. Entra a <strong>Órdenes</strong> y actualízalas.`,
+                ordId,
+                true
+            );
+            return;
+        }
     }
 
-    // Saludo matutino único (mezcla frase del día con saludos variados)
-    const saludoId = `saludo_${fechaHoy}`;
-    if (!leidos.includes(saludoId)) {
-        const contenido = await obtenerContenidoLepa();
-        const diaSem = ahora.getDay();
-        let plantilla = "¡Buen día, {nombre}! Todo listo en tu tablero para hoy.";
-        if (contenido) {
-            const usarSaludoAleatorio = Math.random() < 0.5 || !contenido.FRASES_POR_DIA[diaSem];
-            plantilla = usarSaludoAleatorio
-                ? contenido.SALUDOS_MANANA[Math.floor(Math.random() * contenido.SALUDOS_MANANA.length)]
-                : contenido.FRASES_POR_DIA[diaSem];
+    // 5. Sleeping Over sin bitácora (>24h) o No Show incompletos en Citas
+    if (!res.esControlCitas && res.sleepingSinBitacora.length > 0) {
+        const slpId = `sleeping_pend_${fechaHoy}_${res.sleepingSinBitacora.length}`;
+        if (!leidos.includes(slpId)) {
+            mostrarBurbuja(
+                `<strong>🚗 Sleeping Over pendiente:</strong> tienes <strong>${res.sleepingSinBitacora.length}</strong> unidad(es) sin bitácora en más de 24 h. Documenta el seguimiento.`,
+                slpId,
+                true
+            );
+            return;
         }
-        const msg = escaparHtml(
-            plantilla
-                .replaceAll("{nombre}", cfgAsesor.nombreCorto)
-                .replaceAll("{citas}", String(res.misHoy.length))
-        );
-        mostrarBurbuja(msg, saludoId, false);
+    }
+
+    if (res.esControlCitas && res.noShowIncompletos.length > 0) {
+        const nsId = `noshow_incomp_${fechaHoy}_${res.noShowIncompletos.length}`;
+        if (!leidos.includes(nsId)) {
+            mostrarBurbuja(
+                `<strong>⚠ No Show por completar:</strong> hay <strong>${res.noShowIncompletos.length}</strong> fila(s) amarilla(s) sin motivo o reagendo. Complétalas para cerrar el KPI.`,
+                nsId,
+                true
+            );
+            return;
+        }
+    }
+
+    // Si todo está al corriente, ocultar burbuja y esconder a Lepa para no estorbar
+    if (ui.globo && !ui.globo.classList.contains("oculto")) {
+        ui.globo.classList.add("oculto");
+        esconderLepaSuave();
     }
 }
 
@@ -1892,9 +1960,17 @@ function renderizarPanelLepa() {
     if (!res || !ui.alertasBox || !ui.pulsoBox) return;
 
     const retrasadas = obtenerRetrasadasAhora();
+    const cotsSinVer = obtenerCotizacionesSinVerAtrasadas();
+    const ordenesSinCom = obtenerOrdenesSinCom3dGuardadas();
     const lineasAlerta = [];
     if (retrasadas.length > 0) {
         lineasAlerta.push(...retrasadas.map(r => `• Retraso +${r.minutos}m: Folio <strong>${escaparHtml(r.cita.Folio)}</strong> (${escaparHtml(r.cita.Hora)})`));
+    }
+    if (cotsSinVer.length > 0) {
+        lineasAlerta.push(`• Cotizaciones sin abrir (≥20m): <strong>${cotsSinVer.length}</strong> (Folio <strong>${escaparHtml(cotsSinVer[0].cita.Folio)}</strong> · ${cotsSinVer[0].minutos} min).`);
+    }
+    if (ordenesSinCom.total > 0) {
+        lineasAlerta.push(`• Órdenes ≥ 3 días sin comentario: <strong>${ordenesSinCom.total}</strong>.`);
     }
     if (res.sleepingSinBitacora.length > 0) {
         lineasAlerta.push(`• Sleeping Over: <strong>${res.sleepingSinBitacora.length}</strong> auto(s) sin bitácora hoy.`);
@@ -2004,12 +2080,11 @@ export function iniciarLepa(configAsesor) {
         programarSiguienteAparicionVida();
     }
 
-    // Saludo inicial asomándose a los 1.4 segundos si no hay ya una burbuja activa
-    setTimeout(() => {
-        if (vidaLepa.paseosActivos && ui.globo?.classList.contains("oculto") && ui.panel?.classList.contains("oculto")) {
-            ejecutarAsomarseYSaludar(true);
-        }
-    }, 1400);
+    // Sin saludo inicial automático: Lepa solo interviene ante pendientes operativos reales
+    window.addEventListener("lepa:cotizacion-vista", () => {
+        evaluarAlertasOperativas(true);
+        if (ui.panel && !ui.panel.classList.contains("oculto")) renderizarPanelLepa();
+    });
 
     document.addEventListener("visibilitychange", () => {
         if (!document.hidden) evaluarAlertasOperativas(true);

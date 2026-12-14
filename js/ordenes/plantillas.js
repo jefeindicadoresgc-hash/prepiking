@@ -135,6 +135,7 @@ export function htmlEstructuraBaseOrdenes() {
                     <span>Estatus:</span>
                     <select id="ord-ctrl-estatus" class="ord-ctrl-select">
                         <option value="todos">Todos</option>
+                        <option value="__SIN_COM_3D__">⚠ Sin comentario (≥ 3 días)</option>
                         <option value="__VACIO__">Sin estatus</option>
                         <option value="En Pedido">En Pedido</option>
                         <option value="Pieza Llegó">Pieza Llegó</option>
@@ -155,6 +156,10 @@ export function htmlEstructuraBaseOrdenes() {
                         <option value="importe:desc">Importe (Mayor a menor)</option>
                     </select>
                 </label>
+
+                <button type="button" class="btn-pildora ord-btn-sm oculto" id="ord-btn-toggle-all">
+                    ⇕ Expandir todas
+                </button>
 
                 <button type="button" class="btn-pildora ord-btn-sm oculto" id="ord-btn-reset-ctrl" style="color:var(--color-error); border-color:var(--color-error);">
                     ✕ Limpiar
