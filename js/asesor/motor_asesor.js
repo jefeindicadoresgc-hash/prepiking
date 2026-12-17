@@ -3,6 +3,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.4.0/firebas
 import { getDatabase, ref, onValue, update, get, set } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
 import { getFirestore, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore.js";
 import { iniciarLepa, actualizarDatosLepa, actualizarObjetivosLepa, notificarCotizacionesLepa, mostrarAlertaSolicitudLepa } from "../lepa/lepa.js";
+import { iniciarMensajeriaAsesor, abrirModalMensajeAsesor, abrirBandejaAsesor } from "../lepa/mensajeria_taller.js";
 import { sincronizarVerificadorLlegadas } from "../ordenes/verificador.js";
 import { cargarChartJs } from "../core/loaders.js";
 
@@ -113,6 +114,13 @@ if (contenedorPrincipal) {
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
                         </span>
                         <span class="action-content" data-content="Tareas"></span>
+                    </button>
+
+                    <button type="button" class="action" id="btnMensajesTallerAsesor">
+                        <span class="action-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                        </span>
+                        <span class="action-content" data-content="Mensajes Taller"></span>
                     </button>
 
                     <button type="button" class="action" id="btnReportarFalla">
@@ -679,6 +687,12 @@ actualizarReloj();
 document.getElementById("railTrack").innerHTML =
     `<span>✦ ${frasesExperiencia[Math.floor(Math.random() * frasesExperiencia.length)]}</span>`;
 
+document.getElementById("btnMensajesTallerAsesor")?.addEventListener("click", abrirBandejaAsesor);
+
+setTimeout(() => {
+    iniciarMensajeriaAsesor({ db, asesorId: ASESOR.id, asesorNombre: ASESOR.nombreCorto });
+}, 1400);
+
 let lepaAsesorLista = false;
 setTimeout(() => {
     iniciarLepa(ASESOR);
@@ -940,10 +954,13 @@ function renderizarTablasAsesor() {
         .sort((a, b) => (a.Hora || "").localeCompare(b.Hora || ""));
 
     const btnEntregarHTML = (folio) => `
-        <button type="button" class="btn-entregar-min btn-abrir-modal" data-folio="${folio}" title="Finalizar entrega">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" width="13" height="13"><polyline points="20 6 9 17 4 12"/></svg>
-            <span>Entregar</span>
-        </button>
+        <div style="display:inline-flex; align-items:center; gap:5px;">
+            <button type="button" class="btn-msg-taller" data-folio="${folio}" title="Mensaje oficial de Lepa al Técnico / Taller">💬</button>
+            <button type="button" class="btn-entregar-min btn-abrir-modal" data-folio="${folio}" title="Finalizar entrega">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" width="13" height="13"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Entregar</span>
+            </button>
+        </div>
     `;
 
     // Renderizado perezoso (Modo PC Ligera): solo construye el DOM de la pestaña visible
@@ -1954,6 +1971,14 @@ function asignarEventosTabla() {
     document.querySelectorAll(".btn-nombre-solicitud").forEach(btn => {
         btn.addEventListener("click", (e) => {
             abrirModalSolicitudOrden(e.currentTarget.dataset.folio);
+        });
+    });
+
+    document.querySelectorAll(".btn-msg-taller").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+            const folio = e.currentTarget.dataset.folio;
+            const cita = datosCitasCache[folio] || { Folio: folio };
+            abrirModalMensajeAsesor(cita);
         });
     });
 
