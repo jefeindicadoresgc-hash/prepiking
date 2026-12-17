@@ -32,6 +32,12 @@ let vpKeyActiva = null;
 let noShowPendiente = null;
 let vistaActual = "prepiking";
 let vpMesSeleccionado = "";
+let vpModoPeriodoAsesor = "mes"; // "mes" | "semana"
+let vpSemanaSeleccionada = "";
+let vpFiltroEstado = "TODOS"; // "TODOS" | "URGENTES" | "SIN_CONTACTO" | "EN_SEGUIMIENTO" | "SIN_STOCK" | "RECUPERADA" | "PERDIDA"
+let vpBuscarTexto = "";
+let vpCanalSeleccionado = "Llamada";
+let citaEntregaActual = null;
 let grafMesSeleccionado = "";
 let chartAsesorPresupuestos = null;
 let chartAsesorEfectivas = null;
@@ -88,10 +94,11 @@ if (contenedorPrincipal) {
                         <span class="action-content" data-content="Órdenes"></span>
                     </button>
 
-                    <button type="button" class="action" data-view="perdidas">
+                    <button type="button" class="action" data-view="perdidas" style="position:relative;">
                         <span class="action-icon">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>
                         </span>
+                        <span id="badgeVpAsesor" class="vp-badge-dock oculto">0</span>
                         <span class="action-content" data-content="Ventas Perdidas"></span>
                     </button>
 
@@ -284,13 +291,26 @@ if (contenedorPrincipal) {
                 </div>
             </section>
 
-            <!-- VENTAS PERDIDAS (DASHBOARD + TABLA CRM) -->
+            <!-- VENTAS PERDIDAS (CRM COMPLETO DEL ASESOR) -->
             <section class="tarjeta-panel tabla-zoom oculto" id="vista-perdidas">
                 <div class="vp-dashboard" id="vpDashboard">
-                    <div class="vp-topbar">
-                        <strong style="font-size:0.9rem;">Análisis y Seguimiento de Ventas Perdidas</strong>
-                        <select id="vpMesSelect" class="vp-select-mes"></select>
+                    <div class="vp-topbar" style="flex-wrap:wrap; gap:8px;">
+                        <strong style="font-size:0.92rem;">CRM de Seguimiento · Ventas Perdidas</strong>
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                            <button type="button" id="vpBtnPeriodoMes" class="btn-pildora" style="padding:4px 12px; font-size:0.74rem;">Mes</button>
+                            <button type="button" id="vpBtnPeriodoSem" class="btn-pildora" style="padding:4px 12px; font-size:0.74rem;">Semana</button>
+                            <select id="vpMesSelect" class="vp-select-mes"></select>
+                            <select id="vpSemanaSelect" class="vp-select-mes oculto"></select>
+                        </div>
                     </div>
+
+                    <div class="vp-meta-bar" id="vpMetaDiariaBar"></div>
+
+                    <div class="vp-filtros-bar">
+                        <div class="vp-filtros-chips" id="vpFiltrosChips"></div>
+                        <input type="text" id="vpBuscarInput" class="vp-buscar-input" placeholder="Buscar cliente, folio, placas, pieza...">
+                    </div>
+
                     <div class="vp-kpis-grid" id="vpKpisGrid"></div>
                     <div class="vp-charts-grid" id="vpChartsGrid"></div>
                 </div>
@@ -299,8 +319,8 @@ if (contenedorPrincipal) {
                     <table>
                         <thead>
                             <tr>
-                                <th>Ref.</th><th>Fecha</th><th>Folio</th><th>Cliente</th><th>Vehículo</th><th>Placas</th>
-                                <th>Refacciones / Trabajos Rechazados</th><th>Seguimiento</th><th>Acción</th>
+                                <th>Ref.</th><th>Fecha</th><th>Folio</th><th>Cliente / Tel.</th><th>Vehículo / Placas</th>
+                                <th>Refacciones / Trabajos Rechazados</th><th>Seguimiento / Próx. Cita</th><th>Acciones</th>
                             </tr>
                         </thead>
                         <tbody id="tbody-perdidas"></tbody>
@@ -400,16 +420,18 @@ document.body.insertAdjacentHTML("beforeend", `
             </select>
 
             <div id="preguntaAutorizo" class="oculto">
-                <label class="portal-etiqueta">¿El cliente AUTORIZÓ la compra? (Al menos una parte)</label>
+                <label class="portal-etiqueta">¿El cliente AUTORIZÓ la cotización adicional?</label>
                 <select id="autorizoAlgo" class="portal-campo">
                     <option value="">Selecciona...</option>
-                    <option value="Sí">Sí, autorizó (Venta Exitosa)</option>
-                    <option value="No">No, RECHAZÓ TODO (Venta Perdida)</option>
+                    <option value="Sí">Sí, autorizó TODO (Venta Exitosa)</option>
+                    <option value="Parcial">Autorizó SOLO UNA PARTE (registrar piezas rechazadas)</option>
+                    <option value="No">No, RECHAZÓ TODO (Venta Perdida 100%)</option>
                 </select>
             </div>
 
             <div id="camposRechazo" class="oculto" style="background:var(--fondo-pagina); padding:12px; border-radius:12px; margin-top:12px;">
-                <div style="font-weight:600; font-size:0.85rem; margin-bottom:8px;">Registro de Venta Perdida 100%</div>
+                <div id="vpTituloRechazo" style="font-weight:700; font-size:0.84rem; margin-bottom:8px;">Registro de Piezas Rechazadas</div>
+                <div id="vpVinSugerencias" class="vp-vin-sugerencias oculto"></div>
                 <div id="listaFilasRechazo"></div>
                 <button type="button" id="btnAddFila" class="btn-pildora" style="width:100%; margin-top:6px;">+ Agregar otra pieza rechazada</button>
             </div>
@@ -480,25 +502,76 @@ document.body.insertAdjacentHTML("beforeend", `
     </div>
 
     <div id="modalSeguimientoVP" class="fondo-modal">
-        <div class="caja-modal">
-            <h3 style="margin-top:0;">Seguimiento de Venta Perdida</h3>
-            <div id="vpResumenCliente" style="font-size:0.82rem; color:var(--texto-secundario); margin-bottom:10px;"></div>
-
-            <div id="vpHistorialNotas" style="background:var(--fondo-pagina); padding:10px; border-radius:10px; max-height:150px; overflow-y:auto; margin-bottom:12px; font-size:0.82rem;"></div>
-
-            <label class="portal-etiqueta" style="margin-top:0;">Estatus del Rescate</label>
-            <select id="vpEstatusSelect" class="portal-campo">
-                <option value="En seguimiento">En seguimiento (Cliente interesado / pendiente)</option>
-                <option value="Recuperada">Recuperada / Vendida</option>
-                <option value="Perdida definitiva">Perdida definitiva</option>
-            </select>
-
-            <div id="vpOrdenWrap" class="oculto">
-                <label class="portal-etiqueta">No. de Orden o Factura (Opcional)</label>
-                <input type="text" id="vpOrdenFactura" class="portal-campo" placeholder="Ej. N-18420">
+        <div class="caja-modal vp-modal-box-wide">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:8px;">
+                <div>
+                    <h3 style="margin:0;">Seguimiento de Venta Perdida</h3>
+                    <div id="vpResumenCliente" style="font-size:0.8rem; color:var(--texto-secundario); margin-top:3px;"></div>
+                </div>
+                <div id="vpAccionesRapidasModal" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
             </div>
 
-            <label class="portal-etiqueta">Nota del contacto (Hoy)</label>
+            <div id="vpPiezasModal" class="vp-piezas-resumen-modal"></div>
+
+            <div id="vpHistorialNotas" style="background:var(--fondo-pagina); padding:10px; border-radius:10px; max-height:130px; overflow-y:auto; margin-bottom:10px; font-size:0.8rem;"></div>
+
+            <label class="portal-etiqueta" style="margin-top:0;">Canal de Contacto</label>
+            <div class="vp-chips-quick" id="vpCanalChips">
+                <button type="button" class="vp-quick-btn activo" data-canal="Llamada">📞 Llamada</button>
+                <button type="button" class="vp-quick-btn" data-canal="WhatsApp">💬 WhatsApp</button>
+                <button type="button" class="vp-quick-btn" data-canal="Presencial">👤 Presencial</button>
+                <button type="button" class="vp-quick-btn" data-canal="Correo">📩 Correo</button>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div>
+                    <label class="portal-etiqueta" style="margin-top:0;">Estatus del Rescate</label>
+                    <select id="vpEstatusSelect" class="portal-campo">
+                        <option value="En seguimiento">En seguimiento (Pendiente / Interesado)</option>
+                        <option value="Recuperada">Recuperada / Vendida</option>
+                        <option value="Perdida definitiva">Perdida definitiva</option>
+                    </select>
+                </div>
+                <div id="vpProximaWrap">
+                    <label class="portal-etiqueta" style="margin-top:0;">Próximo Contacto</label>
+                    <input type="date" id="vpProximaFecha" class="portal-campo">
+                </div>
+            </div>
+
+            <div id="vpProximaAtajos" class="vp-chips-quick" style="margin-top:6px;">
+                <span style="font-size:0.7rem; color:var(--texto-secundario); align-self:center; margin-right:2px;">Agendar:</span>
+                <button type="button" class="vp-quick-btn" data-dias="1">+1 día</button>
+                <button type="button" class="vp-quick-btn" data-dias="3">+3 días</button>
+                <button type="button" class="vp-quick-btn" data-dias="7">+1 semana</button>
+                <button type="button" class="vp-quick-btn" data-dias="15">+15 días</button>
+            </div>
+
+            <div id="vpOrdenWrap" class="oculto">
+                <label class="portal-etiqueta">No. de Orden o Factura (Obligatorio para validar recuperación)</label>
+                <input type="text" id="vpOrdenFactura" class="portal-campo" placeholder="Ej. N00025410 o CSE00020145">
+            </div>
+
+            <div id="vpMotivoCierreWrap" class="oculto">
+                <label class="portal-etiqueta">Motivo de Cierre Definitivo</label>
+                <select id="vpMotivoCierre" class="portal-campo">
+                    <option value="">Selecciona el motivo...</option>
+                    <option value="Lo realizó por fuera">Lo realizó por fuera</option>
+                    <option value="Precio fuera de presupuesto">Precio fuera de presupuesto</option>
+                    <option value="No volvió a contestar">No volvió a contestar</option>
+                    <option value="Tiempo de entrega / Backorder">Tiempo de entrega / Backorder</option>
+                    <option value="Vendió el vehículo">Vendió el vehículo</option>
+                    <option value="Otro">Otro</option>
+                </select>
+            </div>
+
+            <label class="portal-etiqueta">Nota rápida o comentario de hoy</label>
+            <div class="vp-chips-quick" id="vpPlantillasNota">
+                <button type="button" class="vp-quick-btn" data-tpl="Se llamó al cliente, no contestó / buzón.">No contestó</button>
+                <button type="button" class="vp-quick-btn" data-tpl="Se envió WhatsApp de seguimiento con cotización.">Envié WhatsApp</button>
+                <button type="button" class="vp-quick-btn" data-tpl="Cliente interesado, solicita volver a contactar en próxima fecha.">Interesado / reagendar</button>
+                <button type="button" class="vp-quick-btn" data-tpl="Pendiente confirmación de llegada de refacción con Almacén.">Esperando stock</button>
+                <button type="button" class="vp-quick-btn" data-tpl="Cliente autorizó trabajo y agendó visita a taller.">Autorizó / agendó</button>
+            </div>
             <textarea id="vpNuevaNota" rows="2" placeholder="Ej. Se llamó al cliente, viene el viernes por balatas..." style="width:100%; padding:8px; border-radius:10px; border:1px solid var(--borde-suave); margin-bottom:14px;"></textarea>
 
             <div style="display:flex; justify-content:flex-end; gap:10px;">
@@ -577,6 +650,7 @@ function asegurarHistorialCompletado() {
     historialSuscrito = true;
     onValue(ref(db, "historial_completado"), (snapshot) => {
         datosHistorialCache = snapshot.val() || {};
+        actualizarBadgeVpAsesor();
         if (vistaActual === "perdidas") renderizarVentasPerdidas();
         if (vistaActual === "graficas") renderizarGraficasAsesor();
         if (lepaAsesorLista) actualizarDatosLepa(datosCitasCache, datosHistorialCache);
@@ -702,8 +776,9 @@ setTimeout(() => {
     }
 }, 2200);
 
-// Cargar migracion.js (Firestore Refacciones) de forma diferida para no frenar el arranque en Celeron
+// Cargar migracion.js (Firestore Refacciones) y badge de Ventas Perdidas de forma diferida para no frenar el arranque en Celeron
 setTimeout(() => {
+    asegurarHistorialCompletado();
     import("./migracion.js").then(() => {
         if (typeof window.suscribirCotizacionesRefacciones === "function") {
             window.suscribirCotizacionesRefacciones(() => {
@@ -1202,46 +1277,208 @@ function renderBarrasHTML(mapaConteo, totalBase, esAlerta = false) {
     }).join("");
 }
 
+function obtenerHoyIsoLocal() {
+    const h = new Date();
+    return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, "0")}-${String(h.getDate()).padStart(2, "0")}`;
+}
+
+function sumarDiasIso(dias) {
+    const d = new Date();
+    d.setDate(d.getDate() + dias);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function formatearIsoADmy(iso) {
+    const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m ? `${m[3]}/${m[2]}` : "";
+}
+
+function construirSemanasMesAsesor(mesAnio) {
+    const p = String(mesAnio || "").split("/");
+    if (p.length !== 2) return [];
+    const mesStr = p[0].padStart(2, "0");
+    const anioStr = p[1];
+    const mesIdx = parseInt(mesStr, 10) - 1;
+    const anio = parseInt(anioStr, 10);
+    if (isNaN(mesIdx) || isNaN(anio)) return [];
+    const totalDias = new Date(anio, mesIdx + 1, 0).getDate();
+    const sems = [];
+    let ini = 1, num = 1;
+    while (ini <= totalDias) {
+        const dSem = new Date(anio, mesIdx, ini).getDay();
+        const fin = Math.min(totalDias, ini + (dSem === 0 ? 0 : 7 - dSem));
+        sems.push({
+            key: `${anioStr}_${mesStr}_S${num}`,
+            label: `Sem ${num} (${String(ini).padStart(2, "0")}–${String(fin).padStart(2, "0")}/${mesStr})`,
+            diaIni: ini,
+            diaFin: fin
+        });
+        ini = fin + 1;
+        num++;
+    }
+    return sems;
+}
+
+function obtenerTelefonoLimpioVP(cita) {
+    const raw = String(cita?.Telefono || cita?.telefono || cita?.celular || "").replace(/\D/g, "");
+    if (raw.length < 10) return "";
+    return raw.slice(-10);
+}
+
+function construirUrlWhatsAppVP(cita) {
+    const tel10 = obtenerTelefonoLimpioVP(cita);
+    if (!tel10) return "";
+    const cliente = String(cita?.Cliente || "estimado cliente").trim();
+    const vehiculo = String(cita?.Vehiculo || "su vehículo Hyundai").trim();
+    const piezasArr = Array.isArray(cita?.venta_perdida_array) ? cita.venta_perdida_array : [];
+    const piezasTxt = piezasArr.map(r => r.pieza || r.categoria).filter(Boolean).slice(0, 3).join(", ");
+    const tieneSinStock = piezasArr.some(r => normalizarMotivoVP(r.motivo) === "Sin existencia en Refacciones");
+
+    const msg = tieneSinStock
+        ? `Hola ${cliente}, le saluda ${ASESOR.nombreCorto} de Hyundai Coatzacoalcos. Dando seguimiento a su ${vehiculo}, le escribo respecto a la disponibilidad y pedido de las refacciones cotizadas (${piezasTxt || "cotización pendiente"}). ¿Le gustaría que lo revisemos?`
+        : `Hola ${cliente}, le saluda ${ASESOR.nombreCorto} de Hyundai Coatzacoalcos. Dando seguimiento a la cotización de su ${vehiculo} (${piezasTxt || "trabajos adicionales"}), ¿le gustaría que agendemos fecha o revisemos opciones para realizarlo?`;
+
+    return `https://wa.me/52${tel10}?text=${encodeURIComponent(msg)}`;
+}
+
+function evaluarEstadoUrgenciaVP(cita, ahora, hoyIso) {
+    const seg = cita.seguimiento_vp || null;
+    const diasEntrega = cita.timestampEntrega ? Math.max(0, Math.floor((ahora - cita.timestampEntrega) / 86400000)) : 0;
+    const diasSinMov = seg?.ultimoContactoTs ? Math.max(0, Math.floor((ahora - seg.ultimoContactoTs) / 86400000)) : diasEntrega;
+    const sinContacto = !seg || !seg.estatus;
+    const esAbierta = sinContacto || seg.estatus === "En seguimiento";
+    const prox = seg?.proximaFecha || "";
+    const proxVencida = Boolean(esAbierta && prox && prox < hoyIso);
+    const proxHoy = Boolean(esAbierta && prox && prox === hoyIso);
+    const rezagoSinContacto = sinContacto && diasEntrega >= 2;
+    const estancadoSeg = !sinContacto && seg.estatus === "En seguimiento" && diasSinMov >= 3 && (!prox || prox <= hoyIso);
+    const esUrgente = rezagoSinContacto || proxVencida || proxHoy || estancadoSeg;
+    let prioridadOrden = 3;
+    if (proxVencida || (sinContacto && diasEntrega >= 3)) prioridadOrden = 0;
+    else if (proxHoy || rezagoSinContacto || estancadoSeg) prioridadOrden = 1;
+    else if (esAbierta) prioridadOrden = 2;
+
+    return { diasEntrega, diasSinMov, sinContacto, esAbierta, prox, proxVencida, proxHoy, estancadoSeg, esUrgente, prioridadOrden };
+}
+
+function contarContactosHoyAsesor(todas) {
+    const hoyIso = obtenerHoyIsoLocal();
+    let totalHoy = 0;
+    (todas || []).forEach(c => {
+        const bit = c?.seguimiento_vp?.bitacora;
+        if (!bit) return;
+        Object.values(bit).forEach(lg => {
+            if (!lg?.ts) return;
+            const d = new Date(lg.ts);
+            const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+            if (iso === hoyIso) totalHoy++;
+        });
+    });
+    return totalHoy;
+}
+
+function actualizarBadgeVpAsesor() {
+    const badge = document.getElementById("badgeVpAsesor");
+    if (!badge) return;
+    const ahora = Date.now();
+    const hoyIso = obtenerHoyIsoLocal();
+    const hoy = new Date();
+    const mesActual = `${String(hoy.getMonth() + 1).padStart(2, "0")}/${hoy.getFullYear()}`;
+    let urgentes = 0;
+
+    Object.values(datosHistorialCache || {}).forEach(c => {
+        if (!c || !c.Fecha || !c.Asesor || !c.Asesor.toUpperCase().includes(ASESOR.id)) return;
+        if (!Array.isArray(c.venta_perdida_array) || c.venta_perdida_array.length === 0) return;
+        if (!c.Fecha.endsWith(mesActual)) return;
+        if (evaluarEstadoUrgenciaVP(c, ahora, hoyIso).esUrgente) urgentes++;
+    });
+
+    badge.innerText = String(urgentes);
+    badge.classList.toggle("oculto", urgentes === 0);
+}
+
 function renderizarVentasPerdidas() {
     const tbodyVentas = document.getElementById("tbody-perdidas");
     const selectMes = document.getElementById("vpMesSelect");
+    const selectSem = document.getElementById("vpSemanaSelect");
+    const metaBar = document.getElementById("vpMetaDiariaBar");
+    const filtrosChips = document.getElementById("vpFiltrosChips");
     const kpisGrid = document.getElementById("vpKpisGrid");
     const chartsGrid = document.getElementById("vpChartsGrid");
     if (!tbodyVentas || !selectMes) return;
     tbodyVentas.innerHTML = "";
+
+    const ahora = Date.now();
+    const hoyIso = obtenerHoyIsoLocal();
 
     const todas = Object.entries(datosHistorialCache)
         .map(([key, c]) => ({ ...c, _idKey: key }))
         .filter(c => c && c.Fecha && c.Asesor && c.Asesor.toUpperCase().includes(ASESOR.id) && Array.isArray(c.venta_perdida_array) && c.venta_perdida_array.length > 0)
         .sort((a, b) => (b.timestampEntrega || 0) - (a.timestampEntrega || 0));
 
+    const hoyDate = new Date();
+    const mesHoyStr = `${String(hoyDate.getMonth() + 1).padStart(2, "0")}/${hoyDate.getFullYear()}`;
     const mesesSet = new Set(todas.map(c => c.Fecha.split("/").slice(1).join("/")));
+    mesesSet.add(mesHoyStr);
     const mesesOrdenados = [...mesesSet].sort((a, b) => {
         const [ma, ya] = a.split("/").map(Number);
         const [mb, yb] = b.split("/").map(Number);
         return (yb * 100 + mb) - (ya * 100 + ma);
     });
 
-    if (!vpMesSeleccionado && mesesOrdenados.length > 0) vpMesSeleccionado = mesesOrdenados[0];
+    if (!vpMesSeleccionado || !mesesSet.has(vpMesSeleccionado)) {
+        vpMesSeleccionado = mesesOrdenados[0] || mesHoyStr;
+    }
 
-    selectMes.innerHTML = `<option value="TODOS" ${vpMesSeleccionado === "TODOS" ? "selected" : ""}>Todos los meses</option>` +
-        mesesOrdenados.map(m => `<option value="${m}" ${vpMesSeleccionado === m ? "selected" : ""}>Mes ${m}</option>`).join("");
+    selectMes.innerHTML = mesesOrdenados.map(m =>
+        `<option value="${m}" ${vpMesSeleccionado === m ? "selected" : ""}>Mes ${m}</option>`
+    ).join("");
 
-    const filtradas = vpMesSeleccionado && vpMesSeleccionado !== "TODOS"
-        ? todas.filter(c => c.Fecha.endsWith(vpMesSeleccionado))
-        : todas;
+    // Semanas del mes elegido
+    const semanas = construirSemanasMesAsesor(vpMesSeleccionado);
+    let semObj = semanas.find(s => s.key === vpSemanaSeleccionada) || null;
+    if (!semObj && semanas.length > 0) {
+        if (vpMesSeleccionado === mesHoyStr) {
+            semObj = semanas.find(s => hoyDate.getDate() >= s.diaIni && hoyDate.getDate() <= s.diaFin) || semanas[semanas.length - 1];
+        } else {
+            semObj = semanas[semanas.length - 1];
+        }
+        vpSemanaSeleccionada = semObj.key;
+    }
+    if (selectSem) {
+        selectSem.classList.toggle("oculto", vpModoPeriodoAsesor !== "semana");
+        selectSem.innerHTML = semanas.map(s =>
+            `<option value="${s.key}" ${s.key === vpSemanaSeleccionada ? "selected" : ""}>${s.label}</option>`
+        ).join("");
+    }
+    document.getElementById("vpBtnPeriodoMes")?.classList.toggle("btn-oscuro", vpModoPeriodoAsesor === "mes");
+    document.getElementById("vpBtnPeriodoSem")?.classList.toggle("btn-oscuro", vpModoPeriodoAsesor === "semana");
 
-    const recibidosMes = Object.values(datosCitasCache).filter(c =>
-        c && c.Fecha && c.Asesor && c.Asesor.toUpperCase().includes(ASESOR.id) && c.asistio === "Sí" &&
-        (!vpMesSeleccionado || vpMesSeleccionado === "TODOS" || c.Fecha.endsWith(vpMesSeleccionado))
+    const cumplePeriodo = (fechaStr) => {
+        if (!fechaStr || !fechaStr.endsWith(vpMesSeleccionado)) return false;
+        if (vpModoPeriodoAsesor !== "semana" || !semObj) return true;
+        const dia = parseInt(String(fechaStr).split("/")[0], 10);
+        return !isNaN(dia) && dia >= semObj.diaIni && dia <= semObj.diaFin;
+    };
+
+    const filtradasPeriodo = todas.filter(c => cumplePeriodo(c.Fecha));
+    const recibidosPeriodo = Object.values(datosCitasCache).filter(c =>
+        c && c.Fecha && c.Asesor && c.Asesor.toUpperCase().includes(ASESOR.id) &&
+        String(c.asistio || "").toLowerCase().trim().startsWith("s") &&
+        cumplePeriodo(c.Fecha)
     );
-    const totalRecibidos = recibidosMes.length;
-    const pctPerdidaVsRecibidos = totalRecibidos > 0 ? ((filtradas.length / totalRecibidos) * 100).toFixed(1) : "0.0";
+    const totalRecibidos = recibidosPeriodo.length;
+    const pctPerdidaVsRecibidos = totalRecibidos > 0 ? ((filtradasPeriodo.length / totalRecibidos) * 100).toFixed(1) : "0.0";
 
-    let totalPiezas = 0, porFaltaRefaccion = 0, porCliente = 0, recuperadas = 0, contactadas = 0;
+    // Métricas de periodo y urgencias
+    const META_CONTACTOS_DIA = 3;
+    const contactosHoy = contarContactosHoyAsesor(todas);
+    let totalPiezas = 0, porFaltaRefaccion = 0, recuperadas = 0, contactadas = 0;
+    let cntUrgentes = 0, cntSinContacto = 0, cntEnSeg = 0, cntSinStock = 0, cntPerdidas = 0, cntCompromisosHoy = 0;
     const conteoPiezas = {}, conteoMotivos = {}, conteoModelos = {}, conteoSinStock = {};
 
-    filtradas.forEach(cita => {
+    const enriquecidas = filtradasPeriodo.map(cita => {
+        const urg = evaluarEstadoUrgenciaVP(cita, ahora, hoyIso);
         const modelo = normalizarModeloVP(cita.Vehiculo);
         conteoModelos[modelo] = (conteoModelos[modelo] || 0) + 1;
 
@@ -1249,40 +1486,83 @@ function renderizarVentasPerdidas() {
         if (seg && seg.estatus) {
             contactadas++;
             if (seg.estatus === "Recuperada") recuperadas++;
+            else if (seg.estatus === "En seguimiento") cntEnSeg++;
+            else if (seg.estatus === "Perdida definitiva") cntPerdidas++;
+        } else {
+            cntSinContacto++;
         }
+        if (urg.esUrgente) cntUrgentes++;
+        if (urg.proxHoy || urg.proxVencida) cntCompromisosHoy++;
 
+        let ordenTieneSinStock = false;
         cita.venta_perdida_array.forEach(r => {
             totalPiezas++;
             const motivoStd = normalizarMotivoVP(r.motivo);
             const piezaStd = normalizarPiezaVP(r.pieza, r.categoria);
-
             conteoMotivos[motivoStd] = (conteoMotivos[motivoStd] || 0) + 1;
             conteoPiezas[piezaStd] = (conteoPiezas[piezaStd] || 0) + 1;
-
             if (motivoStd === "Sin existencia en Refacciones") {
                 porFaltaRefaccion++;
+                ordenTieneSinStock = true;
                 conteoSinStock[piezaStd] = (conteoSinStock[piezaStd] || 0) + 1;
-            } else {
-                porCliente++;
             }
         });
+        if (ordenTieneSinStock) cntSinStock++;
+
+        return { ...cita, _urg: urg, _tieneSinStock: ordenTieneSinStock, _modelo: modelo };
     });
 
     const pctRef = totalPiezas > 0 ? Math.round((porFaltaRefaccion / totalPiezas) * 100) : 0;
-    const pctRecup = filtradas.length > 0 ? Math.round((recuperadas / filtradas.length) * 100) : 0;
+    const pctRecup = filtradasPeriodo.length > 0 ? Math.round((recuperadas / filtradasPeriodo.length) * 100) : 0;
     const topPieza = Object.entries(conteoPiezas).sort((a, b) => b[1] - a[1])[0]?.[0] || "—";
     const topModelo = Object.entries(conteoModelos).sort((a, b) => b[1] - a[1])[0]?.[0] || "—";
+
+    // Barra de Meta Diaria de Seguimiento del Asesor
+    if (metaBar) {
+        const abiertas = cntSinContacto + cntEnSeg;
+        const metaCumplida = contactosHoy >= META_CONTACTOS_DIA || (abiertas === 0 && cntUrgentes === 0);
+        const clsMeta = metaCumplida ? "ok" : (contactosHoy > 0 ? "warn" : "err");
+        const clsUrg = cntUrgentes === 0 ? "ok" : (cntUrgentes >= 2 ? "err" : "warn");
+        const clsComp = cntCompromisosHoy === 0 ? "ok" : "warn";
+        metaBar.innerHTML = `
+            <div class="vp-meta-chips">
+                <span class="vp-meta-chip ${clsMeta}">Meta diaria contactos: <strong>${contactosHoy} / ${META_CONTACTOS_DIA} hoy</strong></span>
+                <span class="vp-meta-chip ${clsUrg}">Urgentes / Vencidos: <strong>${cntUrgentes}</strong></span>
+                <span class="vp-meta-chip ${clsComp}">Compromisos hoy/atrasados: <strong>${cntCompromisosHoy}</strong></span>
+                <span class="vp-meta-chip">Abiertas: <strong>${abiertas}</strong></span>
+            </div>
+            <span style="font-size:0.72rem; color:var(--texto-secundario);">
+                ${metaCumplida ? "✔ Al día con seguimiento" : "Registra tus contactos de hoy para mantener tu disciplina"}
+            </span>
+        `;
+    }
+
+    // Chips de filtro rápido
+    if (filtrosChips) {
+        const defs = [
+            { id: "TODOS", lbl: "Todos", cnt: enriquecidas.length },
+            { id: "URGENTES", lbl: "🔥 Urgentes / Hoy", cnt: cntUrgentes, extra: cntUrgentes > 0 ? "urgente" : "" },
+            { id: "SIN_CONTACTO", lbl: "Sin contacto", cnt: cntSinContacto },
+            { id: "EN_SEGUIMIENTO", lbl: "En seguimiento", cnt: cntEnSeg },
+            { id: "SIN_STOCK", lbl: "Sin stock Refacc.", cnt: cntSinStock },
+            { id: "RECUPERADA", lbl: "Recuperadas", cnt: recuperadas },
+            { id: "PERDIDA", lbl: "Perdidas", cnt: cntPerdidas }
+        ];
+        filtrosChips.innerHTML = defs.map(d =>
+            `<button type="button" class="vp-chip-filtro ${d.extra || ""} ${vpFiltroEstado === d.id ? "activo" : ""}" data-vp-est="${d.id}">${d.lbl} <span>${d.cnt}</span></button>`
+        ).join("");
+    }
 
     kpisGrid.innerHTML = `
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Autos Recibidos</div>
             <div class="vp-kpi-val" style="color:var(--color-ok);">${totalRecibidos}</div>
-            <div class="vp-kpi-sub">Con venta perdida: <strong>${filtradas.length} (${pctPerdidaVsRecibidos}%)</strong></div>
+            <div class="vp-kpi-sub">Con VP: <strong>${filtradasPeriodo.length} (${pctPerdidaVsRecibidos}%)</strong></div>
         </div>
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Tasa de Recuperación</div>
             <div class="vp-kpi-val" style="color:var(--color-ok);">${pctRecup}%</div>
-            <div class="vp-kpi-sub">${recuperadas} recuperadas · ${contactadas}/${filtradas.length} contactadas</div>
+            <div class="vp-kpi-sub">${recuperadas} recup. · ${contactadas}/${filtradasPeriodo.length} contactadas</div>
         </div>
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Falta en Refacciones</div>
@@ -1291,8 +1571,8 @@ function renderizarVentasPerdidas() {
         </div>
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Pieza más perdida</div>
-            <div class="vp-kpi-val" style="font-size:1.05rem;">${topPieza}</div>
-            <div class="vp-kpi-sub">Modelo top: ${topModelo}</div>
+            <div class="vp-kpi-val" style="font-size:1.02rem;">${escaparHtmlAsesor(topPieza)}</div>
+            <div class="vp-kpi-sub">Modelo top: ${escaparHtmlAsesor(topModelo)}</div>
         </div>
     `;
 
@@ -1307,7 +1587,7 @@ function renderizarVentasPerdidas() {
         </div>
         <div class="vp-chart-box">
             <div class="vp-chart-title">Modelos con Más Rechazos</div>
-            ${renderBarrasHTML(conteoModelos, filtradas.length)}
+            ${renderBarrasHTML(conteoModelos, filtradasPeriodo.length)}
         </div>
         <div class="vp-chart-box">
             <div class="vp-chart-title">Faltantes en Refacciones (Sin Stock)</div>
@@ -1315,51 +1595,88 @@ function renderizarVentasPerdidas() {
         </div>
     `;
 
-    if (filtradas.length === 0) {
-        tbodyVentas.innerHTML = `<tr><td colspan="9" style="text-align:center; color:var(--texto-secundario); padding:20px;">Sin ventas perdidas en este periodo.</td></tr>`;
+    // Aplicar filtro de estado y búsqueda + ordenar urgentes primero
+    const q = vpBuscarTexto.trim().toUpperCase();
+    const visibles = enriquecidas
+        .filter(c => {
+            const est = c.seguimiento_vp?.estatus || "";
+            if (vpFiltroEstado === "URGENTES" && !c._urg.esUrgente) return false;
+            if (vpFiltroEstado === "SIN_CONTACTO" && est) return false;
+            if (vpFiltroEstado === "EN_SEGUIMIENTO" && est !== "En seguimiento") return false;
+            if (vpFiltroEstado === "SIN_STOCK" && !c._tieneSinStock) return false;
+            if (vpFiltroEstado === "RECUPERADA" && est !== "Recuperada") return false;
+            if (vpFiltroEstado === "PERDIDA" && est !== "Perdida definitiva") return false;
+            if (q) {
+                const piezasTxt = c.venta_perdida_array.map(r => `${r.pieza || ""} ${r.numeroParte || ""} ${r.motivo || ""}`).join(" ");
+                const blob = `${c.Folio || ""} ${c.Cliente || ""} ${c.Vehiculo || ""} ${c.Placas || ""} ${c.Telefono || ""} ${piezasTxt}`.toUpperCase();
+                if (!blob.includes(q)) return false;
+            }
+            return true;
+        })
+        .sort((a, b) => (a._urg.prioridadOrden - b._urg.prioridadOrden) || ((b.timestampEntrega || 0) - (a.timestampEntrega || 0)));
+
+    if (visibles.length === 0) {
+        tbodyVentas.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--texto-secundario); padding:20px;">Sin ventas perdidas para este filtro.</td></tr>`;
         return;
     }
 
-    const ahora = Date.now();
-    tbodyVentas.innerHTML = filtradas.map(cita => {
+    tbodyVentas.innerHTML = visibles.map(cita => {
         const btnCotiza = renderBotonRefacciones(cita.VIN, cita.Fecha, "historial");
-        const htmlRechazos = cita.venta_perdida_array
-            .map(r => `• <strong style="color:#b83227;">${r.pieza}</strong> <em>(${r.motivo})</em>`)
-            .join("<br>");
+        const htmlRechazos = cita.venta_perdida_array.map(r => {
+            const npTag = r.numeroParte ? `<code style="font-size:0.7rem; background:var(--fondo-suave); padding:1px 4px; border-radius:4px; margin-right:3px;">${escaparHtmlAsesor(r.numeroParte)}</code>` : "";
+            return `• ${npTag}<strong style="color:#b83227;">${escaparHtmlAsesor(r.pieza || r.categoria)}</strong> <em>(${escaparHtmlAsesor(r.motivo)})</em>`;
+        }).join("<br>");
 
         const seg = cita.seguimiento_vp || null;
-        const diasTrans = cita.timestampEntrega ? Math.max(0, Math.floor((ahora - cita.timestampEntrega) / 86400000)) : 0;
+        const u = cita._urg;
+        const intentos = seg?.bitacora ? Object.keys(seg.bitacora).length : 0;
 
         let badgeSeg = "";
         if (!seg || !seg.estatus) {
-            const colorDias = diasTrans >= 7 ? "var(--color-error)" : (diasTrans >= 3 ? "#b7791f" : "var(--texto-secundario)");
-            badgeSeg = `<span style="color:${colorDias}; font-weight:700;">Sin contacto</span><br><span style="font-size:0.72rem; color:${colorDias};">Lleva ${diasTrans} día(s)</span>`;
+            const colorDias = u.diasEntrega >= 3 ? "var(--color-error)" : (u.diasEntrega >= 2 ? "#b7791f" : "var(--texto-secundario)");
+            badgeSeg = `<span style="color:${colorDias}; font-weight:700;">Sin contacto</span><br><span style="font-size:0.72rem; color:${colorDias};">Lleva ${u.diasEntrega} día(s)</span>`;
         } else {
             const colorEst = seg.estatus === "Recuperada" ? "var(--color-ok)" : (seg.estatus === "Perdida definitiva" ? "var(--color-error)" : "#1d4ed8");
-            const extraOrden = seg.ordenFactura ? ` · Ord: ${seg.ordenFactura}` : "";
-            const diasTxt = seg.diasPrimerContacto !== undefined ? `Contactado a los ${seg.diasPrimerContacto} d` : "Contactado";
-            badgeSeg = `<strong style="color:${colorEst};">${seg.estatus}</strong>${extraOrden}<br><span style="font-size:0.72rem; color:var(--texto-secundario);">${diasTxt}</span>`;
+            const extraOrden = seg.ordenFactura ? `<div style="font-size:0.71rem; color:var(--color-ok); font-weight:700;">Ord: ${escaparHtmlAsesor(seg.ordenFactura)}</div>` : "";
+            let proxHtml = "";
+            if (seg.estatus === "En seguimiento" && u.prox) {
+                const lblProx = u.proxVencida ? `⚠ Vencido (${formatearIsoADmy(u.prox)})` : (u.proxHoy ? "🔔 Llamar HOY" : `Próx: ${formatearIsoADmy(u.prox)}`);
+                const colProx = u.proxVencida ? "var(--color-error)" : (u.proxHoy ? "#b7791f" : "var(--texto-secundario)");
+                proxHtml = `<div style="font-size:0.71rem; font-weight:700; color:${colProx};">${lblProx}</div>`;
+            } else if (seg.estatus === "En seguimiento" && u.estancadoSeg) {
+                proxHtml = `<div style="font-size:0.71rem; font-weight:700; color:var(--color-error);">⚠ ${u.diasSinMov}d sin movimiento</div>`;
+            } else if (seg.estatus === "Perdida definitiva" && seg.motivoCierre) {
+                proxHtml = `<div style="font-size:0.7rem; color:var(--texto-secundario);">${escaparHtmlAsesor(seg.motivoCierre)}</div>`;
+            }
+            const canalTxt = seg.canal ? ` · ${escaparHtmlAsesor(seg.canal)}` : "";
+            badgeSeg = `<strong style="color:${colorEst};">${escaparHtmlAsesor(seg.estatus)}</strong>${extraOrden}${proxHtml}<span style="font-size:0.7rem; color:var(--texto-secundario);">${intentos} contacto(s)${canalTxt}</span>`;
         }
 
+        const urlWa = construirUrlWhatsAppVP(cita);
+        const telMostrar = obtenerTelefonoLimpioVP(cita);
+        const rowCls = u.prioridadOrden === 0 ? "vp-row-urgente" : (u.prioridadOrden === 1 ? "vp-row-hoy" : "");
+
         return `
-            <tr>
+            <tr class="${rowCls}">
                 <td style="text-align:center;">${btnCotiza}</td>
                 <td><strong>${fechaCorta(cita.Fecha)}</strong></td>
-                <td><strong>${cita.Folio}</strong></td>
-                <td>${cita.Cliente || ""}</td>
-                <td>${cita.Vehiculo || ""}</td>
-                <td><strong>${cita.Placas || ""}</strong></td>
-                <td>${htmlRechazos}</td>
+                <td><strong>${escaparHtmlAsesor(cita.Folio)}</strong></td>
+                <td><strong>${escaparHtmlAsesor(cita.Cliente || "")}</strong>${telMostrar ? `<div style="font-size:0.71rem; color:var(--texto-secundario);">📞 ${telMostrar}</div>` : ""}</td>
+                <td>${escaparHtmlAsesor(cita.Vehiculo || "")}<div style="font-size:0.71rem; font-weight:700; color:var(--texto-secundario);">${escaparHtmlAsesor(cita.Placas || "S/P")}</div></td>
+                <td style="text-align:left; font-size:0.78rem; line-height:1.4;">${htmlRechazos}</td>
                 <td>${badgeSeg}</td>
                 <td>
-                    <button type="button" class="btn-pildora btn-seg-vp" data-key="${cita._idKey}" style="padding:5px 11px; font-size:0.74rem;">Seguimiento</button>
+                    <div class="vp-acciones-celda">
+                        ${urlWa ? `<a href="${urlWa}" target="_blank" rel="noopener" class="vp-btn-wa" title="Enviar seguimiento por WhatsApp">💬 WA</a>` : ""}
+                        <button type="button" class="btn-pildora btn-seg-vp" data-key="${escaparHtmlAsesor(cita._idKey)}" style="padding:5px 10px; font-size:0.73rem;">Seguimiento</button>
+                    </div>
                 </td>
             </tr>
         `;
     }).join("");
 
     if (typeof window.verificarVinsFaltantes === "function") {
-        window.verificarVinsFaltantes(filtradas.map(c => c.VIN).filter(Boolean));
+        window.verificarVinsFaltantes(visibles.map(c => c.VIN).filter(Boolean));
     }
 
     document.querySelectorAll(".btn-seg-vp").forEach(btn => {
@@ -1905,6 +2222,34 @@ async function renderizarGraficasAsesor() {
 // #region 8.1 EVENTOS DE TABLA
 document.getElementById("vpMesSelect").addEventListener("change", (e) => {
     vpMesSeleccionado = e.target.value;
+    vpSemanaSeleccionada = "";
+    renderizarVentasPerdidas();
+});
+
+document.getElementById("vpSemanaSelect")?.addEventListener("change", (e) => {
+    vpSemanaSeleccionada = e.target.value;
+    renderizarVentasPerdidas();
+});
+
+document.getElementById("vpBtnPeriodoMes")?.addEventListener("click", () => {
+    vpModoPeriodoAsesor = "mes";
+    renderizarVentasPerdidas();
+});
+
+document.getElementById("vpBtnPeriodoSem")?.addEventListener("click", () => {
+    vpModoPeriodoAsesor = "semana";
+    renderizarVentasPerdidas();
+});
+
+document.getElementById("vpFiltrosChips")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-vp-est]");
+    if (!btn) return;
+    vpFiltroEstado = btn.dataset.vpEst || "TODOS";
+    renderizarVentasPerdidas();
+});
+
+document.getElementById("vpBuscarInput")?.addEventListener("input", (e) => {
+    vpBuscarTexto = e.target.value || "";
     renderizarVentasPerdidas();
 });
 
@@ -1994,9 +2339,11 @@ function asignarEventosTabla() {
 
                 const abrirModalEntregaFinal = () => {
                     folioActivo = folio;
+                    citaEntregaActual = data;
                     document.getElementById("cotizoAdicional").value = "";
                     document.getElementById("autorizoAlgo").value = "";
                     document.getElementById("listaFilasRechazo").innerHTML = "";
+                    renderizarSugerenciasVinEntrega(data);
                     actualizarVisibilidadRechazo();
                     document.getElementById("modalEntregar").style.display = "flex";
                 };
@@ -2123,14 +2470,81 @@ document.getElementById("btnEnviarFalla").addEventListener("click", () => {
     });
 });
 
+function inferirCategoriaPiezaEntrega(desc = "") {
+    const std = normalizarPiezaVP(desc, "");
+    const permitidas = ["Frenos / Balatas", "Llantas", "Batería", "Suspensión", "Bandas", "Mantenimiento"];
+    return permitidas.includes(std) ? std : "Otro";
+}
+
+function renderizarSugerenciasVinEntrega(citaData) {
+    const box = document.getElementById("vpVinSugerencias");
+    if (!box) return;
+    const cot = (typeof window.obtenerCotizacionPorVin === "function" && citaData?.VIN)
+        ? window.obtenerCotizacionPorVin(citaData.VIN, citaData.Fecha, "sleeping")
+        : null;
+    const refs = Array.isArray(cot?.refacciones) ? cot.refacciones : [];
+    if (refs.length === 0) {
+        box.classList.add("oculto");
+        box.innerHTML = "";
+        return;
+    }
+    box.classList.remove("oculto");
+    box.innerHTML = `
+        <div style="font-size:0.72rem; font-weight:700; color:#1e3a8a; margin-bottom:4px;">
+            📎 Refacciones cotizadas a este VIN (clic para agregar como rechazada):
+        </div>
+        <div>
+            ${refs.map((r, idx) => {
+                const dn = parseInt(r.disponibilidad, 10);
+                const sinStock = isNaN(dn) || dn <= 0;
+                const np = String(r.numeroParte || "").trim().toUpperCase();
+                const desc = String(r.descripcion || "").trim();
+                const dispTag = sinStock ? "Sin Stock" : `Stock: ${dn}`;
+                return `<button type="button" class="vp-vin-sug-chip ${sinStock ? "sinstock" : ""}" data-sug-idx="${idx}" data-np="${escaparHtmlAsesor(np)}" data-desc="${escaparHtmlAsesor(desc)}" data-sinstock="${sinStock ? "1" : "0"}">
+                    ${np ? `<span>[${escaparHtmlAsesor(np)}]</span>` : ""} ${escaparHtmlAsesor(desc || "Refacción")} · <strong>${dispTag}</strong>
+                </button>`;
+            }).join("")}
+        </div>
+    `;
+}
+
+document.getElementById("vpVinSugerencias")?.addEventListener("click", (e) => {
+    const btn = e.target.closest(".vp-vin-sug-chip");
+    if (!btn) return;
+    const desc = btn.dataset.desc || "";
+    const np = btn.dataset.np || "";
+    const sinStock = btn.dataset.sinstock === "1";
+    const lista = document.getElementById("listaFilasRechazo");
+    // Si solo hay una fila vacía por defecto, reemplazarla en lugar de duplicar
+    if (lista && lista.children.length === 1) {
+        const f0 = lista.children[0];
+        if (!f0.querySelector(".cat-pieza")?.value && !f0.querySelector(".desc-pieza")?.value.trim()) {
+            f0.remove();
+        }
+    }
+    agregarFilaRechazo({
+        categoria: inferirCategoriaPiezaEntrega(desc),
+        pieza: desc,
+        numeroParte: np,
+        motivo: sinStock ? "Sin existencia en Refacciones" : ""
+    });
+});
+
 function actualizarVisibilidadRechazo() {
     const cotizo = document.getElementById("cotizoAdicional").value;
+    const autorizo = document.getElementById("autorizoAlgo").value;
     const divAuto = document.getElementById("preguntaAutorizo");
     const divRechazo = document.getElementById("camposRechazo");
+    const tituloRech = document.getElementById("vpTituloRechazo");
     if (cotizo === "Sí") {
         divAuto.classList.remove("oculto");
-        if (document.getElementById("autorizoAlgo").value === "No") {
+        if (autorizo === "No" || autorizo === "Parcial") {
             divRechazo.classList.remove("oculto");
+            if (tituloRech) {
+                tituloRech.innerText = autorizo === "Parcial"
+                    ? "Registro de Piezas Rechazadas (Autorización Parcial)"
+                    : "Registro de Venta Perdida 100%";
+            }
             if (document.getElementById("listaFilasRechazo").children.length === 0) agregarFilaRechazo();
         } else {
             divRechazo.classList.add("oculto");
@@ -2142,36 +2556,34 @@ function actualizarVisibilidadRechazo() {
     }
 }
 
-function agregarFilaRechazo() {
+function agregarFilaRechazo(prefill = {}) {
+    const cat = prefill.categoria || "";
+    const pieza = prefill.pieza || "";
+    const np = prefill.numeroParte || "";
+    const motivo = prefill.motivo || "";
+    const cats = ["Frenos / Balatas", "Llantas", "Batería", "Suspensión", "Bandas", "Mantenimiento", "Otro"];
+    const mots = ["Sin existencia en Refacciones", "Falta de presupuesto", "Falta de tiempo", "Cliente lo pospuso", "Otro"];
+
     document.getElementById("listaFilasRechazo").insertAdjacentHTML("beforeend", `
-        <div class="fila-dinamica" style="display:grid; grid-template-columns:1fr 1fr 1fr auto; gap:6px; margin-bottom:8px;">
-            <select class="cat-pieza" style="padding:6px; border-radius:8px; border:1px solid var(--borde-suave); background:var(--fondo-tarjeta); font-size:0.78rem;">
+        <div class="fila-dinamica" style="display:grid; grid-template-columns:1fr 1.15fr 0.85fr 1fr auto; gap:5px; margin-bottom:8px;">
+            <select class="cat-pieza" style="padding:6px; border-radius:8px; border:1px solid var(--borde-suave); background:var(--fondo-tarjeta); font-size:0.75rem;">
                 <option value="">Categoría...</option>
-                <option value="Frenos / Balatas">Frenos / Balatas</option>
-                <option value="Llantas">Llantas</option>
-                <option value="Batería">Batería</option>
-                <option value="Suspensión">Suspensión</option>
-                <option value="Bandas">Bandas</option>
-                <option value="Mantenimiento">Mantenimiento</option>
-                <option value="Otro">Otro</option>
+                ${cats.map(c => `<option value="${c}" ${c === cat ? "selected" : ""}>${c}</option>`).join("")}
             </select>
-            <input type="text" class="desc-pieza" list="dictPiezas" placeholder="Detalle (ej. Balatas del.)" style="padding:6px; border-radius:8px; border:1px solid var(--borde-suave); font-size:0.78rem;">
-            <select class="desc-motivo" style="padding:6px; border-radius:8px; border:1px solid var(--borde-suave); background:var(--fondo-tarjeta); font-size:0.78rem;">
+            <input type="text" class="desc-pieza" list="dictPiezas" value="${escaparHtmlAsesor(pieza)}" placeholder="Detalle (ej. Balatas del.)" style="padding:6px; border-radius:8px; border:1px solid var(--borde-suave); font-size:0.75rem;">
+            <input type="text" class="np-pieza" value="${escaparHtmlAsesor(np)}" placeholder="No. Parte (opc.)" style="padding:6px; border-radius:8px; border:1px solid var(--borde-suave); font-size:0.74rem; font-family:monospace;">
+            <select class="desc-motivo" style="padding:6px; border-radius:8px; border:1px solid var(--borde-suave); background:var(--fondo-tarjeta); font-size:0.75rem;">
                 <option value="">Motivo...</option>
-                <option value="Sin existencia en Refacciones">Sin existencia en Refacciones</option>
-                <option value="Falta de presupuesto">Falta de presupuesto</option>
-                <option value="Falta de tiempo">Falta de tiempo</option>
-                <option value="Cliente lo pospuso">Cliente lo pospuso</option>
-                <option value="Otro">Otro</option>
+                ${mots.map(m => `<option value="${m}" ${m === motivo ? "selected" : ""}>${m}</option>`).join("")}
             </select>
-            <button type="button" onclick="this.parentElement.remove()" class="btn-pildora" style="padding:4px 9px;">✕</button>
+            <button type="button" onclick="this.parentElement.remove()" class="btn-pildora" style="padding:4px 8px;">✕</button>
         </div>
     `);
 }
 
 document.getElementById("cotizoAdicional").addEventListener("change", actualizarVisibilidadRechazo);
 document.getElementById("autorizoAlgo").addEventListener("change", actualizarVisibilidadRechazo);
-document.getElementById("btnAddFila").addEventListener("click", agregarFilaRechazo);
+document.getElementById("btnAddFila").addEventListener("click", () => agregarFilaRechazo());
 
 document.getElementById("btnSaveSeguimiento").addEventListener("click", () => {
     const texto = document.getElementById("nuevoSeguimientoTexto").value.trim();
@@ -2202,16 +2614,19 @@ document.getElementById("btnConfirmEntregar").addEventListener("click", () => {
 
     if (cot === "Sí") {
         const autorizo = document.getElementById("autorizoAlgo").value;
-        if (!autorizo) return alert("Indica si el cliente autorizó o no la cotización.");
-        if (autorizo === "No") {
+        if (!autorizo) return alert("Indica si el cliente autorizó total, parcial o rechazó la cotización.");
+        if (autorizo === "No" || autorizo === "Parcial") {
             const filas = document.querySelectorAll("#listaFilasRechazo .fila-dinamica");
             if (filas.length === 0) return alert("Agrega al menos una pieza rechazada.");
             filas.forEach(f => {
                 const cat = f.querySelector(".cat-pieza").value;
                 const p = f.querySelector(".desc-pieza").value.trim() || cat;
+                const np = (f.querySelector(".np-pieza")?.value || "").trim().toUpperCase();
                 const m = f.querySelector(".desc-motivo").value;
                 if (!cat || !m) flagError = true;
-                arrRechazos.push({ categoria: cat, pieza: p.toUpperCase(), motivo: m });
+                const itemRech = { categoria: cat, pieza: p.toUpperCase(), motivo: m };
+                if (np) itemRech.numeroParte = np;
+                arrRechazos.push(itemRech);
                 if (p && !listaAprendizajePiezas.includes(p)) nuevasPiezas.push(p);
             });
             if (flagError) return alert("Selecciona categoría y motivo en todas las piezas rechazadas.");
@@ -2240,35 +2655,99 @@ document.getElementById("btnCancelEntregar").addEventListener("click", () => {
     folioActivo = null;
 });
 
+function actualizarCamposModalVP() {
+    const est = document.getElementById("vpEstatusSelect")?.value || "En seguimiento";
+    document.getElementById("vpOrdenWrap")?.classList.toggle("oculto", est !== "Recuperada");
+    document.getElementById("vpMotivoCierreWrap")?.classList.toggle("oculto", est !== "Perdida definitiva");
+    document.getElementById("vpProximaWrap")?.classList.toggle("oculto", est !== "En seguimiento");
+    document.getElementById("vpProximaAtajos")?.classList.toggle("oculto", est !== "En seguimiento");
+}
+
 function abrirModalSeguimientoVP(idKey) {
     vpKeyActiva = idKey;
     const cita = datosHistorialCache[idKey];
     if (!cita) return;
 
     const seg = cita.seguimiento_vp || {};
+    const tel10 = obtenerTelefonoLimpioVP(cita);
     document.getElementById("vpResumenCliente").innerHTML =
-        `<strong>${cita.Cliente || ""}</strong> · Folio ${cita.Folio} · ${cita.Vehiculo || ""} (${cita.Placas || "S/P"})`;
+        `<strong>${escaparHtmlAsesor(cita.Cliente || "")}</strong> · Folio ${escaparHtmlAsesor(cita.Folio)} · ${escaparHtmlAsesor(cita.Vehiculo || "")} (${escaparHtmlAsesor(cita.Placas || "S/P")})${tel10 ? ` · 📞 ${tel10}` : ""}`;
+
+    // Acciones rápidas dentro del modal (WhatsApp + Presupuesto PDF)
+    const accBox = document.getElementById("vpAccionesRapidasModal");
+    if (accBox) {
+        const urlWa = construirUrlWhatsAppVP(cita);
+        const tienePres = typeof window.tieneCotizacionVin === "function" && window.tieneCotizacionVin(cita.VIN, cita.Fecha, "historial");
+        accBox.innerHTML = `
+            ${urlWa ? `<a href="${urlWa}" target="_blank" rel="noopener" class="vp-btn-wa">💬 WhatsApp</a>` : ""}
+            ${tienePres ? `<button type="button" class="btn-pildora" style="padding:4px 10px; font-size:0.72rem;" onclick="window.abrirPresupuesto('${escaparHtmlAsesor(cita.VIN || "")}', this)">📄 Presupuesto</button>` : ""}
+        `;
+    }
+
+    // Mostrar las piezas rechazadas directo en el modal
+    const pzBox = document.getElementById("vpPiezasModal");
+    if (pzBox) {
+        const items = Array.isArray(cita.venta_perdida_array) ? cita.venta_perdida_array : [];
+        pzBox.innerHTML = `<div style="font-size:0.69rem; font-weight:700; text-transform:uppercase; color:var(--texto-secundario); margin-bottom:3px;">Piezas / Trabajos Rechazados</div>` +
+            items.map(r => {
+                const np = r.numeroParte ? `<code>[${escaparHtmlAsesor(r.numeroParte)}]</code> ` : "";
+                return `<div>• ${np}<strong style="color:var(--color-error);">${escaparHtmlAsesor(r.pieza || r.categoria)}</strong> — <em>${escaparHtmlAsesor(r.motivo)}</em></div>`;
+            }).join("");
+    }
 
     const cajon = document.getElementById("vpHistorialNotas");
     if (seg.bitacora) {
         const logs = Object.values(seg.bitacora).sort((a, b) => b.ts - a.ts);
-        cajon.innerHTML = logs.map(lg =>
-            `<div style="border-bottom:1px solid var(--borde-suave); padding:5px 0;"><strong>${lg.fechaStr}</strong> (${lg.estatus})<div>${lg.nota}</div></div>`
-        ).join("");
+        cajon.innerHTML = logs.map(lg => {
+            const canalBadge = lg.canal ? ` · <span>${escaparHtmlAsesor(lg.canal)}</span>` : "";
+            return `<div style="border-bottom:1px solid var(--borde-suave); padding:5px 0;"><strong>${escaparHtmlAsesor(lg.fechaStr)}</strong> (${escaparHtmlAsesor(lg.estatus)}${canalBadge})<div>${escaparHtmlAsesor(lg.nota)}</div></div>`;
+        }).join("");
     } else {
         cajon.innerHTML = "<em style='color:var(--texto-secundario);'>Sin contactos registrados aún.</em>";
     }
 
+    vpCanalSeleccionado = seg.canal || "Llamada";
+    document.querySelectorAll("#vpCanalChips [data-canal]").forEach(b => {
+        b.classList.toggle("activo", b.dataset.canal === vpCanalSeleccionado);
+    });
+
     const sel = document.getElementById("vpEstatusSelect");
     sel.value = seg.estatus || "En seguimiento";
     document.getElementById("vpOrdenFactura").value = seg.ordenFactura || "";
-    document.getElementById("vpOrdenWrap").classList.toggle("oculto", sel.value !== "Recuperada");
+    document.getElementById("vpMotivoCierre").value = seg.motivoCierre || "";
+    document.getElementById("vpProximaFecha").value = seg.proximaFecha || sumarDiasIso(3);
     document.getElementById("vpNuevaNota").value = "";
+    actualizarCamposModalVP();
     document.getElementById("modalSeguimientoVP").style.display = "flex";
 }
 
-document.getElementById("vpEstatusSelect").addEventListener("change", (e) => {
-    document.getElementById("vpOrdenWrap").classList.toggle("oculto", e.target.value !== "Recuperada");
+document.getElementById("vpEstatusSelect").addEventListener("change", actualizarCamposModalVP);
+
+document.getElementById("vpCanalChips")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-canal]");
+    if (!btn) return;
+    vpCanalSeleccionado = btn.dataset.canal || "Llamada";
+    document.querySelectorAll("#vpCanalChips [data-canal]").forEach(b => {
+        b.classList.toggle("activo", b === btn);
+    });
+});
+
+document.getElementById("vpProximaAtajos")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-dias]");
+    if (!btn) return;
+    const d = parseInt(btn.dataset.dias, 10) || 1;
+    const inp = document.getElementById("vpProximaFecha");
+    if (inp) inp.value = sumarDiasIso(d);
+});
+
+document.getElementById("vpPlantillasNota")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-tpl]");
+    if (!btn) return;
+    const ta = document.getElementById("vpNuevaNota");
+    if (ta) {
+        ta.value = btn.dataset.tpl || "";
+        ta.focus();
+    }
 });
 
 document.getElementById("btnCancelVP").addEventListener("click", () => {
@@ -2283,19 +2762,33 @@ document.getElementById("btnGuardarVP").addEventListener("click", () => {
 
     const estatus = document.getElementById("vpEstatusSelect").value;
     const ordenFactura = document.getElementById("vpOrdenFactura").value.trim().toUpperCase();
+    const motivoCierre = document.getElementById("vpMotivoCierre")?.value || "";
+    const proximaFecha = document.getElementById("vpProximaFecha")?.value || "";
     const nota = document.getElementById("vpNuevaNota").value.trim();
-    if (!nota) return alert("Escribe una breve nota del seguimiento antes de guardar.");
+
+    if (estatus === "Recuperada" && !ordenFactura) {
+        return alert("Para marcar como Recuperada es obligatorio capturar el No. de Orden o Factura.");
+    }
+    if (estatus === "Perdida definitiva" && !motivoCierre) {
+        return alert("Selecciona el motivo de cierre definitivo antes de guardar.");
+    }
+    if (!nota) return alert("Escribe o elige una nota rápida del seguimiento antes de guardar.");
 
     const ts = Date.now();
     const segPrevio = cita.seguimiento_vp || {};
     const diasPrimerContacto = segPrevio.diasPrimerContacto !== undefined
         ? segPrevio.diasPrimerContacto
         : (cita.timestampEntrega ? Math.max(0, Math.floor((ts - cita.timestampEntrega) / 86400000)) : 0);
+    const intentosPrev = segPrevio.bitacora ? Object.keys(segPrevio.bitacora).length : 0;
 
     const actualizacion = {
         estatus,
+        canal: vpCanalSeleccionado,
         ordenFactura: estatus === "Recuperada" ? ordenFactura : "",
+        motivoCierre: estatus === "Perdida definitiva" ? motivoCierre : "",
+        proximaFecha: estatus === "En seguimiento" ? proximaFecha : "",
         diasPrimerContacto,
+        intentos: intentosPrev + 1,
         ultimoContactoTs: ts
     };
 
@@ -2304,6 +2797,8 @@ document.getElementById("btnGuardarVP").addEventListener("click", () => {
             ts,
             fechaStr: new Date().toLocaleString("es-MX"),
             estatus,
+            canal: vpCanalSeleccionado,
+            proximaFecha: estatus === "En seguimiento" ? proximaFecha : "",
             nota
         }).then(() => {
             document.getElementById("modalSeguimientoVP").style.display = "none";
