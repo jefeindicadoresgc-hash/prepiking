@@ -15,6 +15,7 @@ export const TODAS_LAS_SECCIONES = ["A", "S", "N", "V", "G", "I"];
 export const ESTATUS_PIEZA = {
     VACIO: "",
     EN_PEDIDO: "En Pedido",
+    PIEZA_INCOMPLETA: "Llegó Incompleto",
     PIEZA_LLEGO: "Pieza Llegó",
     CITADA: "Citada",
     UNIDAD_LLEGO: "Unidad Llegó",
@@ -144,6 +145,7 @@ export function extraerVinFila(fila) {
 
 export function claseBadgeEstatus(est) {
     if (est === ESTATUS_PIEZA.EN_PEDIDO) return "pedido";
+    if (est === ESTATUS_PIEZA.PIEZA_INCOMPLETA) return "incompleto";
     if (est === ESTATUS_PIEZA.PIEZA_LLEGO) return "llego";
     if (est === ESTATUS_PIEZA.CITADA) return "citada";
     if (est === ESTATUS_PIEZA.UNIDAD_LLEGO) return "unidad-llego";

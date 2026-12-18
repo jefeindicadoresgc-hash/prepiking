@@ -8,7 +8,6 @@ import {
     obtenerFechaLocalISO,
     formatearIsoADmy,
     dmyAIso,
-    fechaCortaHoy,
     fechaModStr
 } from "../core/utils-ordenes.js";
 
@@ -68,7 +67,6 @@ async function ejecutarVerificacionCitadas() {
                 const fechaLlegada = `${citaMatch.Fecha}${citaMatch.timeAsis ? " " + citaMatch.timeAsis : ""}`;
                 const updates = {};
                 updates[`notas/${ordenKey}/estatus_pieza`] = ESTATUS_PIEZA.UNIDAD_LLEGO;
-                updates[`notas/${ordenKey}/observaciones`] = `UNIDAD LLEGÓ (${fechaCortaHoy()})`;
                 updates[`notas/${ordenKey}/llegada_verificada_fecha`] = fechaLlegada;
                 updates[`notas/${ordenKey}/llegada_verificada_folio`] = String(citaMatch.Folio || "");
                 updates[`notas/${ordenKey}/modificado_por`] = "Sistema (Auto)";
@@ -108,7 +106,6 @@ async function ejecutarVerificacionCitadas() {
 
                 const updates = {};
                 updates[`notas/${ordenKey}/estatus_pieza`] = ESTATUS_PIEZA.NO_SHOW;
-                updates[`notas/${ordenKey}/observaciones`] = `NO ASISTIÓ CITA (${formatearIsoADmy(fechaCitaIso)})`;
                 updates[`notas/${ordenKey}/modificado_por`] = "Sistema (Auto)";
                 updates[`notas/${ordenKey}/fecha`] = fechaModStr();
                 updates[`ordenes_citadas_activas/${ordenKey}`] = null;

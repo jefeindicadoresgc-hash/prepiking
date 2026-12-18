@@ -37,6 +37,7 @@ import { montarCapaFlotanteOrdenes } from "./modales.js";
 import {
     SVG_FILTRO,
     htmlEstructuraBaseOrdenes,
+    htmlPanelSiniestrosComision,
     htmlTablaResumenEjecutivo,
     htmlCeldaEstatus,
     htmlTablaSeccion
@@ -45,6 +46,7 @@ import {
     guardarNotaOrden,
     actualizarEstatusPieza,
     confirmarLlegadaPiezaRefacciones,
+    confirmarLlegadaIncompletaRefacciones,
     programarCitaOrden,
     publicarAvisoGeneral,
     eliminarAvisoGeneral
@@ -89,6 +91,10 @@ export function montarModuloOrdenes(contenedor, configInicial = {}) {
     let avisosColapsados = true;
     let avisosSuscritos = false;
     let usuariosSuscritos = false;
+    let siniestrosComisionSuscrito = false;
+    let dataSiniestrosComision = null;
+    let mesSiniestrosSeleccionado = "";
+    let siniestrosComisionColapsado = Boolean(cfg.esAdmin);
     let timerDatalist = null;
 
     const ordenPorSeccion = {};
@@ -112,7 +118,7 @@ export function montarModuloOrdenes(contenedor, configInicial = {}) {
         if (cfg.esRefacciones || cfg.modoCitas || cfg.rol === "Visor") return false;
         if (cfg.esAdmin) return true;
         if (Array.isArray(cfg.seccionesPedido)) return cfg.seccionesPedido.includes(letra);
-        return (letra === "G" || letra === "N") && cfg.seccionesEditables.includes(letra);
+        return (letra === "A" || letra === "G" || letra === "N") && cfg.seccionesEditables.includes(letra);
     };
 
     contenedor.innerHTML = htmlEstructuraBaseOrdenes();
@@ -150,6 +156,7 @@ export function montarModuloOrdenes(contenedor, configInicial = {}) {
     const elEmptyTitle = q("#ord-empty-title");
     const elEmptySub = q("#ord-empty-sub");
     const elSummaryPanel = q("#ord-summary-panel");
+    const elSiniestrosComisionPanel = q("#ord-siniestros-comision-panel");
     const elKpiTotalLabel = q("#ord-kpi-total-label");
     const elResumenSection = q("#ord-resumen-section");
     const elResumenContainer = q("#ord-resumen-container");
@@ -181,6 +188,67 @@ export function montarModuloOrdenes(contenedor, configInicial = {}) {
             elScopePill.textContent = nombresSec.length > 0 ? `${prefijo}${nombresSec.join(", ")}` : "Sin secciones asignadas";
             elKpiTotalLabel.textContent = "Total Órdenes";
         }
+        actualizarVisibilidadComisionSiniestros();
+    }
+
+    function tieneAccesoComisionSiniestros() {
+        return cfg.esAdmin || (!cfg.esRefacciones && !cfg.modoCitas && cfg.seccionesVisibles.includes("A"));
+    }
+
+    function renderizarComisionSiniestros() {
+        if (!elSiniestrosComisionPanel) return;
+        if (!tieneAccesoComisionSiniestros()) {
+            elSiniestrosComisionPanel.classList.add("oculto");
+            elSiniestrosComisionPanel.innerHTML = "";
+            return;
+        }
+
+        const mesesObj = dataSiniestrosComision?.meses || {};
+        const mesesDisponibles = Object.entries(mesesObj)
+            .filter(([, v]) => v && typeof v === "object")
+            .map(([clave, v]) => ({
+                clave,
+                etiqueta: `${v.mesNombre || v.mes || ""} ${v.anio || ""}`.trim() || clave,
+                ts: Number(v.ts) || 0
+            }))
+            .sort((a, b) => b.clave.localeCompare(a.clave));
+
+        const claveActual = dataSiniestrosComision?.actual?.claveMes || "";
+        if (!mesSiniestrosSeleccionado || (mesesDisponibles.length > 0 && !mesesObj[mesSiniestrosSeleccionado])) {
+            mesSiniestrosSeleccionado = (claveActual && mesesObj[claveActual])
+                ? claveActual
+                : (mesesDisponibles[0]?.clave || claveActual);
+        }
+
+        const registro = (mesSiniestrosSeleccionado && mesesObj[mesSiniestrosSeleccionado])
+            || dataSiniestrosComision?.actual
+            || null;
+
+        elSiniestrosComisionPanel.classList.remove("oculto");
+        elSiniestrosComisionPanel.innerHTML = htmlPanelSiniestrosComision({
+            registro,
+            mesesDisponibles,
+            claveSeleccionada: mesSiniestrosSeleccionado,
+            esAdmin: cfg.esAdmin,
+            colapsado: siniestrosComisionColapsado
+        });
+    }
+
+    function actualizarVisibilidadComisionSiniestros() {
+        if (!elSiniestrosComisionPanel) return;
+        if (!tieneAccesoComisionSiniestros()) {
+            elSiniestrosComisionPanel.classList.add("oculto");
+            return;
+        }
+        if (!siniestrosComisionSuscrito) {
+            siniestrosComisionSuscrito = true;
+            onValue(ref(dbOrdenes, "rentabilidad_siniestros"), (snap) => {
+                dataSiniestrosComision = snap.val() || null;
+                renderizarComisionSiniestros();
+            }, (err) => console.warn("No se pudo leer rentabilidad_siniestros:", err));
+        } else {
+            renderizarComisionSiniestros();
+        }
     }
     aplicarControlesPorRol();
 
@@ -195,13 +263,19 @@ export function montarModuloOrdenes(contenedor, configInicial = {}) {
             fecha_pedido: n?.fecha_pedido || "",
             fecha_llegada_pieza: n?.fecha_llegada_pieza || "",
             confirmado_por: n?.confirmado_por || "",
+            fecha_incompleto: n?.fecha_incompleto || "",
+            incompleto_por: n?.incompleto_por || "",
+            detalle_incompleto: n?.detalle_incompleto || "",
             fecha_cita: n?.fecha_cita || "",
             llegada_verificada_fecha: n?.llegada_verificada_fecha || ""
         };
     }
 
     function filaPerteneceAlUsuario(fila, letra, notas) {
-        if (cfg.esRefacciones) return notas.estatus_pieza === ESTATUS_PIEZA.EN_PEDIDO;
+        if (cfg.esRefacciones) {
+            return notas.estatus_pieza === ESTATUS_PIEZA.EN_PEDIDO
+                || (letra === "A" && notas.estatus_pieza === ESTATUS_PIEZA.PIEZA_INCOMPLETA);
+        }
         if (cfg.modoCitas) return (letra === "N" || letra === "G") && notas.estatus_pieza === ESTATUS_PIEZA.PIEZA_LLEGO;
         if (!cfg.esAdmin && !cfg.seccionesVisibles.includes(letra)) return false;
         if (cfg.filtrarPorAsesor && !normalizarTexto(fila["Asesor"] || "").includes(cfg.filtrarPorAsesor)) return false;
@@ -334,6 +408,8 @@ export function montarModuloOrdenes(contenedor, configInicial = {}) {
                 fecha_mod: notas.fecha, fecha_mod_ts: parseFechaModOrden(notas.fecha),
                 estatus_pieza: notas.estatus_pieza, fecha_pedido: notas.fecha_pedido,
                 fecha_llegada_pieza: notas.fecha_llegada_pieza, confirmado_por: notas.confirmado_por,
+                fecha_incompleto: notas.fecha_incompleto, incompleto_por: notas.incompleto_por,
+                detalle_incompleto: notas.detalle_incompleto,
                 fecha_cita: notas.fecha_cita, llegada_verificada_fecha: notas.llegada_verificada_fecha
             };
 
@@ -405,7 +481,7 @@ export function montarModuloOrdenes(contenedor, configInicial = {}) {
             elDashboard.innerHTML = "";
             if (cfg.esRefacciones) {
                 elEmptyTitle.textContent = "Sin piezas pendientes en pedido";
-                elEmptySub.textContent = "Cuando Garantías o Normales marquen una orden como 'En Pedido', aparecerá aquí para confirmar su llegada.";
+                elEmptySub.textContent = "Cuando Garantías, Normales o Siniestros marquen una orden como 'En Pedido', aparecerá aquí para confirmar su llegada.";
             } else if (cfg.modoCitas) {
                 elEmptyTitle.textContent = "Sin unidades pendientes por citar";
                 elEmptySub.textContent = "Solo aparecen órdenes Normales o de Garantía cuya refacción ya confirmó Refacciones que llegó.";
@@ -532,6 +608,9 @@ export function montarModuloOrdenes(contenedor, configInicial = {}) {
                 estatus_pieza: nuevaNota.estatus_pieza || "",
                 fecha_pedido: nuevaNota.fecha_pedido || "",
                 fecha_llegada_pieza: nuevaNota.fecha_llegada_pieza || "",
+                fecha_incompleto: nuevaNota.fecha_incompleto || "",
+                incompleto_por: nuevaNota.incompleto_por || "",
+                detalle_incompleto: nuevaNota.detalle_incompleto || "",
                 fecha_cita: nuevaNota.fecha_cita || "",
                 llegada_verificada_fecha: nuevaNota.llegada_verificada_fecha || ""
             });
@@ -693,10 +772,44 @@ export function montarModuloOrdenes(contenedor, configInicial = {}) {
     });
     q("#ord-btn-copiar-resumen").addEventListener("click", () => copiarTablaHtml("ord-tabla-resumen-copiar", "Resumen ejecutivo copiado"));
 
+    elSiniestrosComisionPanel?.addEventListener("click", (e) => {
+        if (e.target.closest("#ord-sin-mes-select")) return;
+        if (e.target.closest("[data-action='toggle-sin-comision']")) {
+            siniestrosComisionColapsado = !siniestrosComisionColapsado;
+            renderizarComisionSiniestros();
+        }
+    });
+    elSiniestrosComisionPanel?.addEventListener("change", (e) => {
+        const sel = e.target.closest("#ord-sin-mes-select");
+        if (sel) {
+            e.stopPropagation();
+            mesSiniestrosSeleccionado = sel.value;
+            renderizarComisionSiniestros();
+        }
+    });
+
     // Eventos delegados del tablero
     elDashboard.addEventListener("click", (e) => {
         const btnConfirm = e.target.closest("[data-action='confirmar-pieza']");
-        if (btnConfirm) { e.stopPropagation(); confirmarLlegadaPiezaRefacciones(btnConfirm.dataset.orden, cfg.nombre); return; }
+        if (btnConfirm) {
+            e.stopPropagation();
+            const ordKey = String(btnConfirm.dataset.orden || "").trim().toUpperCase();
+            confirmarLlegadaPiezaRefacciones(ordKey, cfg.nombre, dbNotas?.[ordKey]?.observaciones || "");
+            return;
+        }
+
+        const btnIncompleta = e.target.closest("[data-action='pieza-incompleta']");
+        if (btnIncompleta) {
+            e.stopPropagation();
+            const ordKey = String(btnIncompleta.dataset.orden || "").trim().toUpperCase();
+            confirmarLlegadaIncompletaRefacciones(
+                ordKey,
+                cfg.nombre,
+                dbNotas?.[ordKey]?.detalle_incompleto || "",
+                dbNotas?.[ordKey]?.observaciones || ""
+            );
+            return;
+        }
 
         const btnCitar = e.target.closest("[data-action='citar-unidad']");
         if (btnCitar) {
@@ -750,7 +863,7 @@ export function montarModuloOrdenes(contenedor, configInicial = {}) {
         if (selEst) {
             const ordKey = String(selEst.dataset.orden || "").trim().toUpperCase();
             const inpObsFila = selEst.closest("tr")?.querySelector('.ord-cell-input[data-campo="observaciones"]');
-            const obsActual = (inpObsFila?.value ?? notasActuales[ordKey]?.observaciones ?? "").trim();
+            const obsActual = (inpObsFila?.value ?? dbNotas?.[ordKey]?.observaciones ?? "").trim();
             actualizarEstatusPieza({
                 orden: selEst.dataset.orden,
                 nuevoEstatus: selEst.value,

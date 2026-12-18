@@ -71,6 +71,7 @@ export async function exportarOrdenesVisiblesAExcel(rawExcelData, obtenerFilasFi
     const dataAExportar = filas.map(({ filaOriginal, notas }) => ({
         ...filaOriginal,
         "Estatus": notas.estatus_pieza || "",
+        "Faltante Siniestros": notas.detalle_incompleto || "",
         "Fecha Cita": notas.fecha_cita ? formatearIsoADmy(notas.fecha_cita) : "",
         "Seguimiento": notas.comentario || "",
         "Comentarios": notas.observaciones || "",

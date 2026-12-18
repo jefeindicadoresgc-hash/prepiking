@@ -74,6 +74,8 @@ export function htmlEstructuraBaseOrdenes() {
                 </div>
             </div>
 
+            <div class="ord-sin-comision-wrap oculto" id="ord-siniestros-comision-panel"></div>
+
             <div class="ord-kpis-grid oculto" id="ord-summary-panel">
                 <div class="ord-kpi-card ord-kpi-total">
                     <div class="ord-kpi-label" id="ord-kpi-total-label">Total Órdenes</div>
@@ -138,6 +140,7 @@ export function htmlEstructuraBaseOrdenes() {
                         <option value="__SIN_COM_3D__">⚠ Sin comentario (≥ 3 días)</option>
                         <option value="__VACIO__">Sin estatus</option>
                         <option value="En Pedido">En Pedido</option>
+                        <option value="Llegó Incompleto">Llegó Incompleto</option>
                         <option value="Pieza Llegó">Pieza Llegó</option>
                         <option value="Citada">Citada</option>
                         <option value="Unidad Llegó">Unidad Llegó</option>
@@ -181,6 +184,127 @@ export function htmlEstructuraBaseOrdenes() {
 
         <datalist id="ord-list-comentarios"></datalist>
         <datalist id="ord-list-observaciones"></datalist>
+    `;
+}
+
+export function htmlPanelSiniestrosComision({ registro, mesesDisponibles = [], claveSeleccionada = "", esAdmin = false, colapsado = false }) {
+    const titulo = esAdmin ? "Rendimiento Siniestros (Williams · Aseguradoras)" : "Mi Rendimiento · Siniestros (Aseguradoras)";
+
+    if (!registro) {
+        return `
+            <div class="ord-sin-card${colapsado ? " collapsed" : ""}">
+                <div class="ord-sin-head" data-action="toggle-sin-comision">
+                    <div class="ord-sin-head-left">
+                        <span class="ord-sin-badge">5%</span>
+                        <div>
+                            <div class="ord-sin-title">${escaparHtml(titulo)}</div>
+                            <div class="ord-sin-sub">Esperando sincronización de facturación diaria desde Main</div>
+                        </div>
+                    </div>
+                    <div class="ord-sin-head-right">
+                        <span class="ord-chevron">▾</span>
+                    </div>
+                </div>
+                <div class="ord-sin-body">
+                    <div class="ord-sin-empty">Aún no se ha cargado la facturación diaria de Aseguradoras en Main para este mes.</div>
+                </div>
+            </div>
+        `;
+    }
+
+    const ventaSinIva = Number(registro.ventaSinIva) || 0;
+    const utilidad = Number(registro.utilidad) || 0;
+    const comisionPct = Number(registro.comisionPct) || 5;
+    const comisionEstimada = registro.comisionEstimada !== undefined
+        ? Math.max(0, Number(registro.comisionEstimada) || 0)
+        : Math.max(0, utilidad * (comisionPct / 100));
+    const objetivo = Number(registro.objetivo) || 0;
+    const ordenesFacturadas = Math.round(Number(registro.ordenesFacturadas) || 0);
+    const alcance = objetivo > 0 ? (ventaSinIva / objetivo) * 100 : 0;
+    const faltante = objetivo > 0 ? Math.max(0, objetivo - ventaSinIva) : 0;
+    const margenPct = ventaSinIva > 0 ? (utilidad / ventaSinIva) * 100 : 0;
+    const barraPct = Math.max(0, Math.min(100, alcance));
+    const clsAlcance = objetivo <= 0 ? "neutro" : (alcance >= 100 ? "ok" : (alcance >= 70 ? "warn" : "alert"));
+
+    const periodoLabel = `${registro.mesNombre || registro.mes || ""} ${registro.anio || ""}`.trim() || registro.claveMes || "Mes actual";
+    const selectorMesesHtml = mesesDisponibles.length > 1
+        ? `<select class="ord-sin-select" id="ord-sin-mes-select" aria-label="Periodo de facturación">
+                ${mesesDisponibles.map(m => `<option value="${escaparHtml(m.clave)}" ${m.clave === claveSeleccionada ? "selected" : ""}>${escaparHtml(m.etiqueta)}</option>`).join("")}
+           </select>`
+        : `<span class="ord-sin-period-pill">${escaparHtml(periodoLabel)}</span>`;
+
+    const resumenCompacto = `
+        <span class="ord-sin-mini-summary">
+            Venta: <strong>${moneyFormat.format(ventaSinIva)}</strong> ·
+            Utilidad: <strong>${moneyFormat.format(utilidad)}</strong> ·
+            Est. ${comisionPct}%: <strong class="ord-sin-mini-com">${moneyFormat.format(comisionEstimada)}</strong>
+        </span>
+    `;
+
+    return `
+        <div class="ord-sin-card${colapsado ? " collapsed" : ""}">
+            <div class="ord-sin-head" data-action="toggle-sin-comision">
+                <div class="ord-sin-head-left">
+                    <span class="ord-sin-badge">${comisionPct}%</span>
+                    <div>
+                        <div class="ord-sin-title">${escaparHtml(titulo)}</div>
+                        <div class="ord-sin-sub">
+                            Sincronizado en vivo · ${escaparHtml(registro.actualizado_en || "Reciente")}
+                        </div>
+                    </div>
+                </div>
+                <div class="ord-sin-head-right">
+                    ${colapsado ? resumenCompacto : ""}
+                    ${selectorMesesHtml}
+                    <span class="ord-chevron">▾</span>
+                </div>
+            </div>
+
+            <div class="ord-sin-body">
+                <div class="ord-sin-grid">
+                    <div class="ord-sin-metric">
+                        <div class="ord-sin-metric-label">Venta S/IVA</div>
+                        <div class="ord-sin-metric-val">${moneyFormat.format(ventaSinIva)}</div>
+                        <div class="ord-sin-metric-sub">
+                            ${ordenesFacturadas > 0 ? `${ordenesFacturadas} orden${ordenesFacturadas === 1 ? "" : "es"} facturada${ordenesFacturadas === 1 ? "" : "s"}` : "Facturación acumulada Aseguradoras"}
+                        </div>
+                    </div>
+
+                    <div class="ord-sin-metric">
+                        <div class="ord-sin-metric-label">Utilidad Generada</div>
+                        <div class="ord-sin-metric-val ${utilidad < 0 ? "neg" : ""}">${moneyFormat.format(utilidad)}</div>
+                        <div class="ord-sin-metric-sub">
+                            ${ventaSinIva > 0 ? `Margen bruto: ${margenPct.toFixed(1)}%` : "Venta S/IVA menos costo"}
+                        </div>
+                    </div>
+
+                    <div class="ord-sin-metric ord-sin-metric-hero">
+                        <div class="ord-sin-metric-label">Comisión Estimada (${comisionPct}%)</div>
+                        <div class="ord-sin-metric-val">${moneyFormat.format(comisionEstimada)}</div>
+                        <div class="ord-sin-metric-sub">${comisionPct}% sobre utilidad acumulada</div>
+                    </div>
+
+                    <div class="ord-sin-metric ord-sin-metric-obj">
+                        <div class="ord-sin-obj-top">
+                            <span class="ord-sin-metric-label">Avance vs Objetivo</span>
+                            <span class="ord-sin-alcance-pill ${clsAlcance}">
+                                ${objetivo > 0 ? `${alcance.toFixed(1)}%` : "Sin meta"}
+                            </span>
+                        </div>
+                        <div class="ord-sin-progress-track">
+                            <div class="ord-sin-progress-fill ${clsAlcance}" style="width:${barraPct.toFixed(1)}%;"></div>
+                        </div>
+                        <div class="ord-sin-metric-sub">
+                            ${objetivo > 0
+                                ? (faltante > 0
+                                    ? `Meta: <strong>${moneyFormat.format(objetivo)}</strong> · Faltante: <strong>${moneyFormat.format(faltante)}</strong>`
+                                    : `Meta alcanzada (<strong>${moneyFormat.format(objetivo)}</strong>)`)
+                                : "Objetivo de Aseguradoras sin definir en Main"}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
     `;
 }
 
@@ -232,13 +356,37 @@ export function htmlTablaResumenEjecutivo(secciones, global) {
 
 export function htmlCeldaEstatus(item, key, cfg, puedePedir) {
     if (cfg.esRefacciones) {
+        const esSiniestro = key === "A";
+        const estaIncompleto = esSiniestro && item.estatus_pieza === ESTATUS_PIEZA.PIEZA_INCOMPLETA;
+
+        if (estaIncompleto) {
+            return `
+                <div class="ord-estatus-stack">
+                    <span class="ord-est-pill incompleto">⚠ Llegó Incompleto</span>
+                    ${item.fecha_incompleto ? `<small class="ord-est-meta">Incompleto: ${escaparHtml(item.fecha_incompleto)}</small>` : ""}
+                    ${item.detalle_incompleto ? `<small class="ord-est-meta ord-est-meta-warn">Falta: ${escaparHtml(item.detalle_incompleto)}</small>` : ""}
+                    <button type="button" class="btn-oscuro ord-btn-mini" data-action="confirmar-pieza" data-orden="${escaparHtml(item.orden)}">
+                        ✓ Llegó completo
+                    </button>
+                    <button type="button" class="btn-pildora ord-btn-mini ord-btn-incompleto" data-action="pieza-incompleta" data-orden="${escaparHtml(item.orden)}">
+                        ✎ Editar faltante
+                    </button>
+                </div>
+            `;
+        }
+
         return `
             <div class="ord-estatus-stack">
                 <span class="ord-est-pill pedido">En Pedido</span>
                 ${item.fecha_pedido ? `<small class="ord-est-meta">${escaparHtml(item.fecha_pedido)}</small>` : ""}
                 <button type="button" class="btn-oscuro ord-btn-mini" data-action="confirmar-pieza" data-orden="${escaparHtml(item.orden)}">
-                    ✓ Confirmar llegada
+                    ${esSiniestro ? "✓ Llegó completo" : "✓ Confirmar llegada"}
                 </button>
+                ${esSiniestro ? `
+                    <button type="button" class="btn-pildora ord-btn-mini ord-btn-incompleto" data-action="pieza-incompleta" data-orden="${escaparHtml(item.orden)}">
+                        ⚠ Llegó incompleto
+                    </button>
+                ` : ""}
             </div>
         `;
     }
@@ -259,13 +407,15 @@ export function htmlCeldaEstatus(item, key, cfg, puedePedir) {
     }
 
     const est = item.estatus_pieza || "";
-    const detalleExtra = est === ESTATUS_PIEZA.CITADA && item.fecha_cita
-        ? `<small class="ord-est-meta">Cita: ${escaparHtml(formatearIsoADmy(item.fecha_cita))}</small>`
-        : (est === ESTATUS_PIEZA.PIEZA_LLEGO && item.fecha_llegada_pieza
-            ? `<small class="ord-est-meta">Llegó: ${escaparHtml(item.fecha_llegada_pieza)}</small>`
-            : (est === ESTATUS_PIEZA.UNIDAD_LLEGO && item.llegada_verificada_fecha
-                ? `<small class="ord-est-meta">Asistió: ${escaparHtml(item.llegada_verificada_fecha)}</small>`
-                : ""));
+    const detalleExtra = est === ESTATUS_PIEZA.PIEZA_INCOMPLETA
+        ? `${item.fecha_incompleto ? `<small class="ord-est-meta ord-est-meta-warn">Incompleto: ${escaparHtml(item.fecha_incompleto)}</small>` : ""}${item.detalle_incompleto ? `<small class="ord-est-meta ord-est-meta-warn">Falta: ${escaparHtml(item.detalle_incompleto)}</small>` : ""}`
+        : (est === ESTATUS_PIEZA.CITADA && item.fecha_cita
+            ? `<small class="ord-est-meta">Cita: ${escaparHtml(formatearIsoADmy(item.fecha_cita))}</small>`
+            : (est === ESTATUS_PIEZA.PIEZA_LLEGO && item.fecha_llegada_pieza
+                ? `<small class="ord-est-meta">Llegó: ${escaparHtml(item.fecha_llegada_pieza)}</small>`
+                : (est === ESTATUS_PIEZA.UNIDAD_LLEGO && item.llegada_verificada_fecha
+                    ? `<small class="ord-est-meta">Asistió: ${escaparHtml(item.llegada_verificada_fecha)}</small>`
+                    : "")));
 
     if (cfg.esAdmin) {
         return `
@@ -273,6 +423,7 @@ export function htmlCeldaEstatus(item, key, cfg, puedePedir) {
                 <select class="ord-sel-estatus ${claseBadgeEstatus(est)}" data-orden="${escaparHtml(item.orden)}" data-sec="${key}">
                     <option value="" ${est === "" ? "selected" : ""}>Sin estatus</option>
                     <option value="En Pedido" ${est === ESTATUS_PIEZA.EN_PEDIDO ? "selected" : ""}>En Pedido</option>
+                    ${key === "A" || est === ESTATUS_PIEZA.PIEZA_INCOMPLETA ? `<option value="Llegó Incompleto" ${est === ESTATUS_PIEZA.PIEZA_INCOMPLETA ? "selected" : ""}>Llegó Incompleto</option>` : ""}
                     <option value="Pieza Llegó" ${est === ESTATUS_PIEZA.PIEZA_LLEGO ? "selected" : ""}>Pieza Llegó</option>
                     <option value="Citada" ${est === ESTATUS_PIEZA.CITADA ? "selected" : ""}>Citada</option>
                     <option value="Unidad Llegó" ${est === ESTATUS_PIEZA.UNIDAD_LLEGO ? "selected" : ""}>Unidad Llegó</option>
