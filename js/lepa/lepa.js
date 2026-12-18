@@ -1,4 +1,27 @@
 // #region 1. CONFIGURACIÓN, ESTADO INTERNO Y UTILIDADES BASE
+import {
+    PALETAS_TORTUGA,
+    LISTA_PALETAS_TORTUGA,
+    normalizarPaletaTortuga,
+    generarSvgTortuga,
+    generarSvgTortugaLlamador,
+    obtenerChisteAleatorioLepa,
+    obtenerConteoIgnorado,
+    registrarIgnorado,
+    limpiarIgnorado,
+    calcularFasePorIgnorados,
+    obtenerPrefijoFase,
+    reproducirCancionSax,
+    detenerSaxofonAudio,
+    estaSonidoSaxActivo,
+    toggleSonidoSax,
+    ejecutarTravesuraComerLetras
+} from "./lepa-avatar.js";
+import {
+    consultarLepaGemini,
+    obtenerEndpointGemini,
+    guardarEndpointGemini
+} from "./lepa-gemini.js";
 
 const FMT_MXN = new Intl.NumberFormat("es-MX", {
     style: "currency",
@@ -16,33 +39,11 @@ const FMT_MXN_DEC = new Intl.NumberFormat("es-MX", {
 const CACHE_CLIMA_KEY = "lepa_cache_clima_v1";
 const CACHE_NOTICIA_KEY = "lepa_cache_noticia_v1";
 const LEIDOS_HOY_KEY = "lepa_leidos_hoy_v2";
-const AVATAR_ESTILO_KEY = "lepa_paleta_caricatura_v2";
+const AVATAR_ESTILO_KEY = "lepa_paleta_tortuga_v1";
 const PASEOS_ACTIVOS_KEY = "lepa_paseos_activos_v1";
 
-const PALETAS_LEPA = {
-    rosita: {
-        id: "rosita", nombre: "Rosita",
-        piel: "#ffd2e0", sombra: "#f5acc4", panza: "#fff4f8",
-        branquia: "#ff5c8d", branquiaTip: "#db396c", mejilla: "#ff7aa8", aleta: "#ffb8cf"
-    },
-    dorado: {
-        id: "dorado", nombre: "Dorado",
-        piel: "#ffe79e", sombra: "#f2c863", panza: "#fff9e6",
-        branquia: "#ff9b19", branquiaTip: "#d97200", mejilla: "#ff8fa3", aleta: "#ffd56b"
-    },
-    lavanda: {
-        id: "lavanda", nombre: "Lavanda",
-        piel: "#e5d4ff", sombra: "#c6a8f5", panza: "#f8f3ff",
-        branquia: "#9966ff", branquiaTip: "#713de0", mejilla: "#ff8fab", aleta: "#d4b8ff"
-    },
-    menta: {
-        id: "menta", nombre: "Menta",
-        piel: "#c5f3e6", sombra: "#94dec9", panza: "#effcf8",
-        branquia: "#24b596", branquiaTip: "#168a71", mejilla: "#ff8fa3", aleta: "#aae9d6"
-    }
-};
-
-const ESTILOS_AVATAR = Object.values(PALETAS_LEPA);
+const PALETAS_LEPA = PALETAS_TORTUGA;
+const ESTILOS_AVATAR = LISTA_PALETAS_TORTUGA;
 
 const PLANTILLAS_WA_BASE = [
     { id: "confirmar", titulo: "Confirmar cita", texto: "Hola, buen día. Le saludamos de Hyundai Coatzacoalcos para confirmar su cita de servicio programada para hoy. ¡Le esperamos!" },
@@ -62,14 +63,17 @@ let climaCoatza = { temp: null, viento: 0, code: 0, texto: "Coatzacoalcos, Ver."
 let noticiaCoatza = null;
 
 let alertaActualId = null;
+let alertaClaveActual = null;
+let faseEnojoActual = 0;
 let timerCasual = null;
+let timerChistes = null;
 let intervaloAlertas = null;
 let intervaloClima = null;
 let lepaIniciada = false;
+const enfriamientoAlertas = new Map();
 
 let modoExpresionActual = "";
-let estiloAvatarActual = localStorage.getItem(AVATAR_ESTILO_KEY) || "rosita";
-if (!PALETAS_LEPA[estiloAvatarActual]) estiloAvatarActual = "rosita";
+let estiloAvatarActual = normalizarPaletaTortuga(localStorage.getItem(AVATAR_ESTILO_KEY) || "olivo");
 
 let contenidoPromesa = null;
 let triviaCola = [];
@@ -211,187 +215,24 @@ function obtenerContenidoLepa() {
 }
 // #endregion
 
-// #region 2. CARICATURA AJOLOTE SVG ARTICULADA (CUERPO COMPLETO + 7 EMOCIONES)
+// #region 2. CARICATURA TORTUGA DE TIERRA CON ANTEOJOS (SVG COMPARTIDO + FASES)
 
 function generarSvgLepa(modo = "normal", tam = 96, paletaId = estiloAvatarActual, cuerpoCompleto = true) {
-    const p = PALETAS_LEPA[paletaId] || PALETAS_LEPA.rosita;
-    const ink = "#3a2630";
-
-    let ojos = `
-        <g class="lepa-ojos-parpadeo">
-            <circle cx="45" cy="49" r="6.6" fill="#261921"/>
-            <circle cx="42.8" cy="46.4" r="2.5" fill="#ffffff"/>
-            <circle cx="47.3" cy="51.4" r="1.2" fill="#ffffff"/>
-            <circle cx="75" cy="49" r="6.6" fill="#261921"/>
-            <circle cx="72.8" cy="46.4" r="2.5" fill="#ffffff"/>
-            <circle cx="77.3" cy="51.4" r="1.2" fill="#ffffff"/>
-        </g>
-    `;
-
-    let boca = `<path d="M53.5 56.5 Q56.8 60.5 60 57.5 Q63.2 60.5 66.5 56.5" stroke="${ink}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
-    let extra = "";
-    let bufanda = "";
-
-    if (modo === "saludar" || modo === "exito") {
-        ojos = `
-            <path d="M39 50 Q45 43.5 51 50" stroke="#261921" stroke-width="3" stroke-linecap="round" fill="none"/>
-            <path d="M69 50 Q75 43.5 81 50" stroke="#261921" stroke-width="3" stroke-linecap="round" fill="none"/>
-        `;
-        boca = `
-            <path d="M52 55.5 Q60 65.5 68 55.5 Z" fill="#e85d75" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>
-            <ellipse cx="60" cy="60.5" rx="4.2" ry="2.2" fill="#ff9eb0"/>
-        `;
-        if (modo === "exito") {
-            extra = `
-                <path d="M98 11 L100 16 L105 18 L100 20 L98 25 L96 20 L91 18 L96 16 Z" fill="#ffb703" stroke="${ink}" stroke-width="1.2"/>
-                <circle cx="21" cy="18" r="3" fill="#256d47"/>
-            `;
-        }
-    } else if (modo === "alerta") {
-        ojos = `
-            <circle cx="45" cy="50" r="6.8" fill="#261921"/>
-            <circle cx="43.2" cy="47.5" r="2.4" fill="#ffffff"/>
-            <circle cx="75" cy="50" r="6.8" fill="#261921"/>
-            <circle cx="73.2" cy="47.5" r="2.4" fill="#ffffff"/>
-            <path d="M37 40.5 L51 43.5" stroke="${ink}" stroke-width="2.6" stroke-linecap="round"/>
-            <path d="M83 40.5 L69 43.5" stroke="${ink}" stroke-width="2.6" stroke-linecap="round"/>
-        `;
-        boca = `<ellipse cx="60" cy="59.5" rx="4.5" ry="5.2" fill="#e85d75" stroke="${ink}" stroke-width="2.2"/>`;
-        extra = `
-            <g class="lepa-exclamacion">
-                <circle cx="98" cy="18" r="10.5" fill="#b83227" stroke="#ffffff" stroke-width="2"/>
-                <text x="98" y="22.8" text-anchor="middle" font-size="14" font-weight="900" fill="#ffffff">!</text>
-            </g>
-        `;
-    } else if (modo === "calor") {
-        ojos = `
-            <rect x="35" y="42.5" width="21" height="13.5" rx="4.5" fill="#1e1b22" stroke="${ink}" stroke-width="2"/>
-            <rect x="64" y="42.5" width="21" height="13.5" rx="4.5" fill="#1e1b22" stroke="${ink}" stroke-width="2"/>
-            <path d="M56 48 Q60 46 64 48" stroke="${ink}" stroke-width="2.4" fill="none"/>
-            <line x1="39" y1="46.5" x2="46" y2="46.5" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.65"/>
-            <line x1="68" y1="46.5" x2="75" y2="46.5" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.65"/>
-        `;
-        boca = `<path d="M53 59 Q60 64 67 58" stroke="${ink}" stroke-width="2.4" stroke-linecap="round" fill="none"/>`;
-    } else if (modo === "pensando") {
-        ojos = `
-            <circle cx="46.5" cy="47.2" r="6.2" fill="#261921"/>
-            <circle cx="48.5" cy="45" r="2.3" fill="#ffffff"/>
-            <circle cx="76.5" cy="47.2" r="6.2" fill="#261921"/>
-            <circle cx="78.5" cy="45" r="2.3" fill="#ffffff"/>
-        `;
-        boca = `<ellipse cx="62" cy="59" rx="3.2" ry="2.6" fill="${ink}"/>`;
-        extra = `
-            <circle cx="94" cy="24" r="3.4" fill="#1d4ed8" opacity="0.8"/>
-            <circle cx="103" cy="15" r="5.2" fill="#1d4ed8" opacity="0.9"/>
-        `;
-    } else if (modo === "hablando") {
-        boca = `<ellipse cx="60" cy="59" rx="5.2" ry="4" fill="#e85d75" stroke="${ink}" stroke-width="2.1"/>`;
-    } else if (modo === "norte") {
-        bufanda = `
-            <path d="M36 73 Q60 82 84 73 L82 82 Q60 90 38 82 Z" fill="#1d4ed8" stroke="${ink}" stroke-width="2"/>
-            <path d="M74 79 L87 92 L78 96 L69 83 Z" fill="#3b82f6" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>
-        `;
-        extra = `
-            <path d="M10 18 Q20 12 30 18" stroke="#1d4ed8" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-            <path d="M8 25 Q17 21 25 25" stroke="#3b82f6" stroke-width="2" fill="none" stroke-linecap="round"/>
-        `;
-    }
-
-    const vista = cuerpoCompleto ? "0 0 120 128" : "6 12 108 76";
-    const alto = cuerpoCompleto ? Math.round((tam * 128) / 120) : Math.round((tam * 76) / 108);
-
-    const bloqueCuerpo = cuerpoCompleto ? `
-        <ellipse class="lepa-sombra-piso" cx="60" cy="121" rx="25" ry="5" fill="#261921" opacity="0.14"/>
-
-        <!-- Cola animada -->
-        <g class="lepa-cola">
-            <path d="M76 96 C97 96, 113 84, 113 69 C113 61, 104 62, 99 71 C95 79, 87 86, 76 87 Z" fill="${p.aleta}" stroke="${ink}" stroke-width="2.4" stroke-linejoin="round"/>
-            <path d="M77 92 C92 91, 102 83, 106 72" stroke="${p.branquia}" stroke-width="2.6" stroke-linecap="round" fill="none" opacity="0.65"/>
-        </g>
-
-        <!-- Patitas articuladas -->
-        <g class="lepa-pata-izq">
-            <ellipse cx="47" cy="112" rx="10.5" ry="8" fill="${p.sombra}" stroke="${ink}" stroke-width="2.5"/>
-            <ellipse cx="45" cy="110" rx="4" ry="2.2" fill="${p.piel}"/>
-        </g>
-        <g class="lepa-pata-der">
-            <ellipse cx="73" cy="112" rx="10.5" ry="8" fill="${p.piel}" stroke="${ink}" stroke-width="2.5"/>
-            <ellipse cx="75" cy="110" rx="4" ry="2.2" fill="${p.panza}"/>
-        </g>
-
-        <!-- Cuerpo regordete chibi -->
-        <g class="lepa-torso">
-            <path d="M35 72 C32 97, 41 112, 60 112 C79 112, 88 97, 85 72 Z" fill="${p.piel}" stroke="${ink}" stroke-width="2.6" stroke-linejoin="round"/>
-            <ellipse cx="60" cy="95" rx="16" ry="13" fill="${p.panza}"/>
-            ${bufanda}
-        </g>
-
-        <!-- Bracito izquierdo -->
-        <g class="lepa-brazo-izq">
-            <path d="M38 78 C24 81, 21 92, 30 95 C36 97, 41 91, 41 84" fill="${p.piel}" stroke="${ink}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-        </g>
-
-        <!-- Bracito derecho (saluda) -->
-        <g class="lepa-brazo-der">
-            <path d="M82 78 C96 81, 99 92, 90 95 C84 97, 79 91, 79 84" fill="${p.piel}" stroke="${ink}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-        </g>
-    ` : "";
-
-    return `
-        <svg class="lepa-svg-caricatura" viewBox="${vista}" width="${tam}" height="${alto}" aria-hidden="true">
-            <g class="lepa-cuerpo-wrap">
-                ${bloqueCuerpo}
-
-                <!-- Cabeza chibi con branquias plumosas -->
-                <g class="lepa-cabeza">
-                    <g class="lepa-branquias-izq">
-                        <path d="M29 36 C15 24, 10 31, 22 41" fill="${p.branquia}" stroke="${ink}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
-                        <path d="M25 46 C8 42, 7 52, 23 53" fill="${p.branquia}" stroke="${ink}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
-                        <path d="M28 57 C14 59, 15 68, 29 63" fill="${p.branquiaTip}" stroke="${ink}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
-                    </g>
-                    <g class="lepa-branquias-der">
-                        <path d="M91 36 C105 24, 110 31, 98 41" fill="${p.branquia}" stroke="${ink}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
-                        <path d="M95 46 C112 42, 113 52, 97 53" fill="${p.branquia}" stroke="${ink}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
-                        <path d="M92 57 C106 59, 105 68, 91 63" fill="${p.branquiaTip}" stroke="${ink}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
-                    </g>
-
-                    <!-- Cara principal -->
-                    <ellipse cx="60" cy="49" rx="35.5" ry="29.5" fill="${p.piel}" stroke="${ink}" stroke-width="2.7"/>
-                    <path d="M31 60 C39 73, 81 73, 89 60 C80 76, 40 76, 31 60 Z" fill="${p.sombra}" opacity="0.55"/>
-                    <ellipse cx="48" cy="29" rx="11" ry="4.6" fill="#ffffff" opacity="0.5" transform="rotate(-10 48 29)"/>
-
-                    <!-- Chapitas rosadas -->
-                    <ellipse cx="34" cy="56.5" rx="5.5" ry="3.2" fill="${p.mejilla}" opacity="0.72"/>
-                    <ellipse cx="86" cy="56.5" rx="5.5" ry="3.2" fill="${p.mejilla}" opacity="0.72"/>
-
-                    ${ojos}
-                    ${boca}
-                    ${extra}
-                </g>
-            </g>
-        </svg>
-    `;
+    return generarSvgTortuga(modo, tam, paletaId, cuerpoCompleto);
 }
 
 function generarSvgOrejasLlamador(paletaId = estiloAvatarActual) {
-    const p = PALETAS_LEPA[paletaId] || PALETAS_LEPA.rosita;
-    const ink = "#3a2630";
-    return `
-        <svg viewBox="0 0 80 44" width="54" height="30" aria-hidden="true">
-            <path d="M18 24 C6 14, 4 22, 15 30" fill="${p.branquia}" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"/>
-            <path d="M62 24 C74 14, 76 22, 65 30" fill="${p.branquia}" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"/>
-            <path d="M14 44 C15 16, 65 16, 66 44 Z" fill="${p.piel}" stroke="${ink}" stroke-width="2.5"/>
-            <circle cx="30" cy="33" r="3.6" fill="#261921"/><circle cx="28.8" cy="31.7" r="1.3" fill="#ffffff"/>
-            <circle cx="50" cy="33" r="3.6" fill="#261921"/><circle cx="48.8" cy="31.7" r="1.3" fill="#ffffff"/>
-            <ellipse cx="22" cy="38" rx="3.4" ry="2" fill="${p.mejilla}" opacity="0.75"/>
-            <ellipse cx="58" cy="38" rx="3.4" ry="2" fill="${p.mejilla}" opacity="0.75"/>
-        </svg>
-    `;
+    return generarSvgTortugaLlamador(paletaId, faseEnojoActual);
 }
 
 function resolverModoExpresion(forzarModo = null) {
     if (forzarModo) return forzarModo;
-    if (hayAlertasActivas) return "alerta";
+    if (hayAlertasActivas) {
+        if (faseEnojoActual >= 3) return "enojada";
+        if (faseEnojoActual === 2) return "molesta";
+        if (faseEnojoActual === 1) return "atenta";
+        return "normal";
+    }
     if (climaCoatza.esNorte) return "norte";
     if (climaCoatza.esCalor) return "calor";
     return "normal";
@@ -405,7 +246,7 @@ function actualizarAvataresLepa(forzarModo = null, forzarRepintado = false) {
     if (ui.personajeSvg) ui.personajeSvg.innerHTML = generarSvgLepa(modo, 94, estiloAvatarActual, true);
     if (ui.headerAvatar) ui.headerAvatar.innerHTML = generarSvgLepa(modo, 50, estiloAvatarActual, false);
     if (ui.llamadorSvg) ui.llamadorSvg.innerHTML = generarSvgOrejasLlamador(estiloAvatarActual);
-    if (ui.llamador) ui.llamador.classList.toggle("tiene-alerta", modo === "alerta");
+    if (ui.llamador) ui.llamador.classList.toggle("tiene-alerta", modo === "atenta" || modo === "molesta" || modo === "enojada");
 }
 
 function cambiarEstiloAvatar(nuevaPaleta) {
@@ -482,13 +323,14 @@ function esconderLepaSuave() {
     if (ui.panel && !ui.panel.classList.contains("oculto")) return;
     if (ui.globo && !ui.globo.classList.contains("oculto")) return;
     detenerAnimacionVida();
+    detenerSaxofonAudio();
     if (ui.actor) ui.actor.classList.add("transicion-suave");
     vidaLepa.y = 126;
     aplicarTransformActor();
     fijarEstadoMascota("escondido");
 }
 
-function traerLepaParaHablar(esUrgente = false) {
+function traerLepaParaHablar(esUrgente = false, modoForzado = null) {
     detenerAnimacionVida();
     const vw = window.innerWidth || 1200;
     const estabaFuera = vidaLepa.estado === "escondido" || vidaLepa.x < 10 || vidaLepa.x > vw - 120;
@@ -506,8 +348,9 @@ function traerLepaParaHablar(esUrgente = false) {
     vidaLepa.y = 0;
     vidaLepa.dir = 1;
     aplicarTransformActor();
-    fijarEstadoMascota(esUrgente ? "saltando" : "saludando");
-    actualizarAvataresLepa(esUrgente ? "alerta" : "saludar", true);
+    const modoFinal = modoForzado || (esUrgente ? resolverModoExpresion() : "saludar");
+    fijarEstadoMascota(modoFinal === "enojada" ? "idle" : (esUrgente ? "saltando" : "saludando"));
+    actualizarAvataresLepa(modoFinal, true);
 }
 
 function ejecutarAsomarseYSaludar(conMiniSaludo = false) {
@@ -1228,10 +1071,8 @@ async function responderPreguntaIA(textoOriginal) {
     }
 
     // 15. Chiste, dato Hyundai o tip aleatorio
-    if (/\b(chiste|risa|broma)\b/.test(q) && contenido) {
-        const chistes = contenido.FRASES_AMIGABLES.filter(f => f.toLowerCase().includes("chiste"));
-        const elegido = chistes[Math.floor(Math.random() * chistes.length)] || contenido.FRASES_AMIGABLES[0];
-        return { modo: "exito", html: escaparHtml(elegido.replaceAll("{nombre}", cfgAsesor.nombreCorto)) };
+    if (/\b(chiste|risa|broma)\b/.test(q)) {
+        return { modo: "chiste", html: `<strong>¡Ahí te va uno! 🐢👓</strong><br>${escaparHtml(obtenerChisteAleatorioLepa())}` };
     }
 
     if (/\b(dato|curioso|hyundai)\b/.test(q) && contenido?.DATOS_CURIOSOS_HYUNDAI) {
@@ -1264,16 +1105,20 @@ async function responderPreguntaIA(textoOriginal) {
         };
     }
 
-    // Fallback constructivo
+    // 18. Consulta inteligente en vivo con Gemini + Google Search (si no está en el tablero local)
+    const rolPersona = resumenBase?.esControlCitas ? "Control de Citas" : "Asesor de Servicio Hyundai";
+    const respGemini = await consultarLepaGemini({
+        pregunta: textoOriginal,
+        rol: rolPersona,
+        nombre: cfgAsesor.nombreCorto
+    });
+    if (respGemini) {
+        return { modo: respGemini.modo || "hablando", html: respGemini.html };
+    }
+
     return {
         modo: "pensando",
-        html: `
-            No estoy 100% seguro de a qué te refieres con <em>“${escaparHtml(textoOriginal)}”</em>, pero puedo ayudarte con:<br>
-            • Escribir un <strong>número de folio</strong> o preguntar <strong>"cómo voy hoy"</strong><br>
-            • Consultar <strong>"quién tiene cotización"</strong> o <strong>"cómo voy en meta"</strong><br>
-            • Pedir apoyo con un cliente (ej. <em>"dice que está caro"</em>, <em>"servicio 40k"</em>, <em>"vibra al frenar"</em>)<br>
-            • Calcular precios (ej. <em>"iva de 3200"</em>) o pedir un mensaje WhatsApp.
-        `
+        html: `No encontré ese dato en tu tablero. Puedes preguntarme por un <strong>folio</strong>, <strong>meta</strong>, <strong>objeciones</strong>, <strong>IVA</strong> o un <strong>chiste</strong> 🐢👓`
     };
 }
 // #endregion
@@ -1290,13 +1135,16 @@ function obtenerChipsSugeridos() {
     chips.push("¿Cómo voy hoy?");
     if (resumenBase?.esControlCitas) {
         chips.push("No Show del mes");
+        chips.push("Cliente dice está caro");
         chips.push("Mensaje confirmar cita");
+        chips.push("😂 Cuéntame un chiste");
     } else {
         chips.push("¿Cómo voy en meta?");
-        chips.push("Cliente dice está caro");
+        chips.push("Sleeping Over");
         chips.push("Guía servicio 40k");
+        chips.push("😂 Cuéntame un chiste");
     }
-    return chips.slice(0, 4);
+    return chips.slice(0, 5);
 }
 
 function renderizarChipsChat() {
@@ -1483,7 +1331,7 @@ function construirInterfazLepa() {
                 <div class="lepa-bloque" id="lepaAlertasBox"></div>
                 <div class="lepa-bloque" id="lepaPulsoBox"></div>
                 <div class="lepa-bloque oculto" id="lepaNoticiaBox"></div>
-                <button type="button" class="btn-pildora lepa-btn-full" id="lepaOtroTip">Dame un tip / dato Hyundai</button>
+                <button type="button" class="btn-pildora lepa-btn-full" id="lepaOtroTip">😂 Cuéntame un chiste</button>
             </div>
 
             <!-- Pestaña 3: Trivia -->
@@ -1500,14 +1348,27 @@ function construirInterfazLepa() {
                 <button type="button" class="btn-pildora lepa-btn-full" id="lepaOtraTrivia">Siguiente pregunta</button>
             </div>
 
-            <!-- Pestaña 4: Útiles (Color + Paseos + IVA + WhatsApp + Silencio) -->
+            <!-- Pestaña 4: Útiles (Estilo Squirtle + Actividades + Gemini + IVA + WhatsApp + Silencio) -->
             <div class="lepa-tab-body oculto" id="ltab-utiles">
                 <div class="lepa-bloque">
-                    <strong class="lepa-label-mini">Color de Lepa</strong>
+                    <strong class="lepa-label-mini">Estilo de Lepa (Lentes Oscuros 😎)</strong>
                     <div class="lepa-avatar-grid" id="lepaAvatarGrid">${opcionesAvatarHTML}</div>
-                    <div style="display:flex; gap:6px; margin-top:8px;">
-                        <button type="button" class="lepa-op-btn" id="lepaBtnPasearAhora" style="flex:1; text-align:center;">🐾 Caminar ahora</button>
-                        <button type="button" class="lepa-op-btn" id="lepaBtnTogglePaseos" style="flex:1; text-align:center;"></button>
+                    <div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:8px;">
+                        <button type="button" class="lepa-op-btn" id="lepaBtnSaxAhora">🎷 Saxofón</button>
+                        <button type="button" class="lepa-op-btn" id="lepaBtnRubikAhora">🧊 Rubik</button>
+                        <button type="button" class="lepa-op-btn" id="lepaBtnDormirAhora">😴 Dormir</button>
+                        <button type="button" class="lepa-op-btn" id="lepaBtnMaldadAhora">😈 Comer letras</button>
+                        <button type="button" class="lepa-op-btn" id="lepaBtnPasearAhora">🐾 Caminar</button>
+                        <button type="button" class="lepa-op-btn" id="lepaBtnTogglePaseos"></button>
+                        <button type="button" class="lepa-op-btn" id="lepaBtnToggleSonidoSax"></button>
+                    </div>
+                </div>
+
+                <div class="lepa-bloque">
+                    <strong class="lepa-label-mini">✨ Google + Gemini (Worker URL o Clave local)</strong>
+                    <div style="display:flex; gap:5px; margin-top:4px;">
+                        <input type="text" id="lepaGeminiUrlInput" class="lepa-iva-input" style="flex:1; font-size:0.72rem;" placeholder="URL Worker o AIza... (solo esta PC)" value="${escaparHtml(obtenerEndpointGemini())}">
+                        <button type="button" id="lepaGeminiUrlSave" class="lepa-op-btn" style="white-space:nowrap;">Guardar</button>
                     </div>
                 </div>
 
@@ -1635,14 +1496,19 @@ function construirInterfazLepa() {
         setTimeout(() => { btn.innerText = orig; }, 1600);
     });
 
-    // Globo de cómic: marcar leído y esconder suavemente
+    // Globo de cómic: si ignoran un pendiente real, sube el contador de fase progresiva
     ui.btnLeido.addEventListener("click", () => {
         if (alertaActualId === "aviso_objetivos_v1" && cfgAsesor.id) {
             localStorage.setItem(`lepa_aviso_objetivos_v1_${cfgAsesor.id}`, "confirmado");
+        } else if (alertaClaveActual) {
+            const veces = registrarIgnorado(alertaClaveActual);
+            enfriamientoAlertas.set(alertaClaveActual, Date.now() + 10 * 60 * 1000);
+            faseEnojoActual = calcularFasePorIgnorados(veces).fase;
         } else {
             marcarLeidoHoy(alertaActualId);
         }
         alertaActualId = null;
+        alertaClaveActual = null;
         ui.btnLeido.innerText = "✓ Va";
         ui.globo.classList.add("oculto");
         evaluarAlertasOperativas(false);
@@ -1651,7 +1517,7 @@ function construirInterfazLepa() {
 
     document.getElementById("lepaOtroTip").addEventListener("click", () => {
         abrirOCerrarPanelLepa(false);
-        setTimeout(() => mostrarMensajeCasual(true), 120);
+        setTimeout(() => mostrarChisteEspontaneo(true), 120);
     });
     document.getElementById("lepaOtraTrivia").addEventListener("click", () => cargarTriviaAleatoria());
 
@@ -1702,6 +1568,46 @@ function construirInterfazLepa() {
         ejecutarPaseoCaminando();
     });
 
+    const btnSaxSound = document.getElementById("lepaBtnToggleSonidoSax");
+    const syncSaxSoundBtn = () => {
+        if (btnSaxSound) btnSaxSound.innerText = estaSonidoSaxActivo() ? "🔊 Sax: Sí" : "🔇 Sax: No";
+    };
+    syncSaxSoundBtn();
+    btnSaxSound?.addEventListener("click", () => {
+        toggleSonidoSax();
+        if (!estaSonidoSaxActivo()) detenerSaxofonAudio();
+        syncSaxSoundBtn();
+    });
+
+    document.getElementById("lepaBtnSaxAhora")?.addEventListener("click", () => {
+        ui.panel.classList.add("oculto");
+        ejecutarActividadIdlePrepiking("sax", true);
+    });
+    document.getElementById("lepaBtnRubikAhora")?.addEventListener("click", () => {
+        ui.panel.classList.add("oculto");
+        ejecutarActividadIdlePrepiking("rubik", true);
+    });
+    document.getElementById("lepaBtnDormirAhora")?.addEventListener("click", () => {
+        ui.panel.classList.add("oculto");
+        ejecutarActividadIdlePrepiking("dormida", true);
+    });
+    document.getElementById("lepaBtnMaldadAhora")?.addEventListener("click", () => {
+        ui.panel.classList.add("oculto");
+        ejecutarActividadIdlePrepiking("maldad", true);
+    });
+
+    // Guardar URL de Gemini Worker
+    document.getElementById("lepaGeminiUrlSave")?.addEventListener("click", () => {
+        const inp = document.getElementById("lepaGeminiUrlInput");
+        if (!inp) return;
+        guardarEndpointGemini(inp.value);
+        const btn = document.getElementById("lepaGeminiUrlSave");
+        if (btn) {
+            btn.innerText = "✓ Listo";
+            setTimeout(() => { btn.innerText = "Guardar"; }, 1800);
+        }
+    });
+
     // Calculadora IVA
     ui.ivaInput.addEventListener("input", (e) => {
         const val = parseFloat(e.target.value) || 0;
@@ -1740,28 +1646,98 @@ function construirInterfazLepa() {
 
 // #region 7. GLOBO DE CÓMIC, TRIVIAS SIN REPETICIÓN Y PANEL PULSO
 
-function mostrarBurbuja(htmlTexto, idUnico = null, esUrgente = false, traerAlFrente = true) {
+function mostrarBurbuja(htmlTexto, idUnico = null, esUrgente = false, traerAlFrente = true, modoForzado = null, claveEscalado = null) {
     if (estaEnSilencio()) return;
     alertaActualId = idUnico;
+    alertaClaveActual = claveEscalado;
     if (!ui.globo || !ui.burbujaTexto) return;
 
-    if (traerAlFrente) traerLepaParaHablar(esUrgente);
+    if (traerAlFrente) traerLepaParaHablar(esUrgente, modoForzado);
 
     ui.burbujaTexto.innerHTML = htmlTexto;
-    ui.globo.classList.toggle("urgente", esUrgente);
+    ui.globo.classList.toggle("urgente", esUrgente && (faseEnojoActual >= 2 || modoForzado === "enojada"));
     ui.globo.classList.remove("oculto");
     requestAnimationFrame(() => ajustarPosicionGlobo());
 
-    // Si es un mensaje casual (sin idUnico ni urgente), Lepa se despide sola a los 11s
-    if (!esUrgente && !idUnico && traerAlFrente) {
+    // Si es un mensaje casual/chiste (sin claveEscalado ni urgente), Lepa se despide sola a los 12s
+    if (!esUrgente && !idUnico && !claveEscalado && traerAlFrente) {
         if (vidaLepa.timerOcultar) clearTimeout(vidaLepa.timerOcultar);
         vidaLepa.timerOcultar = setTimeout(() => {
             if (vidaLepa.hoverPausa || (ui.panel && !ui.panel.classList.contains("oculto"))) return;
             ui.globo.classList.add("oculto");
             actualizarAvataresLepa();
             esconderLepaSuave();
-        }, 11000);
+        }, 12000);
     }
+}
+
+function mostrarChisteEspontaneo(forzar = false) {
+    if (!forzar && (document.hidden || estaEnSilencio() || hayAlertasActivas)) return;
+    if (!forzar && ui.panel && !ui.panel.classList.contains("oculto")) return;
+    if (!forzar && ui.globo && !ui.globo.classList.contains("oculto")) return;
+    const chiste = obtenerChisteAleatorioLepa();
+    mostrarBurbuja(
+        `<strong>🐢 Chiste rápido de Lepa:</strong><br>${escaparHtml(chiste)}`,
+        null,
+        false,
+        true,
+        "chiste",
+        null
+    );
+}
+
+function ejecutarActividadIdlePrepiking(tipo = null, forzar = false) {
+    if (!forzar && (document.hidden || estaEnSilencio() || hayAlertasActivas)) return;
+    if (!forzar && ui.panel && !ui.panel.classList.contains("oculto")) return;
+    if (!forzar && ui.globo && !ui.globo.classList.contains("oculto")) return;
+
+    const pool = ["sax", "rubik", "dormida", "maldad", "chiste", "caminar"];
+    const elegida = tipo || pool[Math.floor(Math.random() * pool.length)];
+
+    if (elegida === "caminar") {
+        ejecutarPaseoCaminando();
+        return;
+    }
+    if (elegida === "sax") {
+        const cancion = reproducirCancionSax();
+        mostrarBurbuja(
+            `<strong>🎷 ¡Solo de Saxofón!</strong><br>Tocando: <em>${escaparHtml(cancion.nombre)}</em> 🎶😎`,
+            null, false, true, "sax", null
+        );
+        return;
+    }
+    if (elegida === "rubik") {
+        mostrarBurbuja(
+            `<strong>🧊 Jugando Cubo Rubik...</strong><br>A ver si lo armo antes de que llegue la siguiente cita 😎`,
+            null, false, true, "rubik", null
+        );
+        return;
+    }
+    if (elegida === "dormida") {
+        mostrarBurbuja(
+            `<strong>😴 Zzz...</strong><br><em>(No estoy dormida, estoy meditando tras los lentes…)</em>`,
+            null, false, true, "dormida", null
+        );
+        return;
+    }
+    if (elegida === "maldad") {
+        const res = ejecutarTravesuraComerLetras();
+        const msg = res
+            ? `<strong>😈 ¡Ñam! Me comí “${escaparHtml(res.comidas)}” del título…</strong><br>Ahorita te las devuelvo, solo quería probarlas 😂`
+            : `<strong>😈 Modo travesura:</strong><br>¡Pasé a checar que todo esté al tiro!`;
+        mostrarBurbuja(msg, null, false, true, "maldad", null);
+        return;
+    }
+    mostrarChisteEspontaneo(true);
+}
+
+function programarSiguienteChiste() {
+    if (timerChistes) clearTimeout(timerChistes);
+    const mins = 8 + Math.random() * 8;
+    timerChistes = setTimeout(() => {
+        ejecutarActividadIdlePrepiking(null, false);
+        programarSiguienteChiste();
+    }, mins * 60 * 1000);
 }
 
 async function cargarTriviaAleatoria() {
@@ -1866,89 +1842,82 @@ async function evaluarAlertasOperativas(mostrarBurbujaSiHay = true) {
 
     if (!mostrarBurbujaSiHay) return;
 
-    // Sin saludos ni mensajes de relleno: SOLO presiona cuando hay algo real detenido
-    const fechaHoy = obtenerFechaLocalISO();
+    // Enfoque amigable con fases progresivas: si ignoran varias veces un pendiente, cambia su cara y hasta avienta los lentes
+    const ahora = Date.now();
+    const candidatos = [];
 
-    // 1. Lleva rato desde su primera cita y sigue con 0 clientes recibidos
     if (sinRecibir) {
-        const ceroId = `sin_recibir_${fechaHoy}_${Math.floor(sinRecibir.minutos / 30)}`;
-        if (!leidos.includes(ceroId)) {
-            mostrarBurbuja(
-                `<strong>⏰ Atención, ${escaparHtml(cfgAsesor.nombreCorto)}:</strong> ya pasaron <strong>${sinRecibir.minutos} min</strong> desde tu primera cita (${escaparHtml(sinRecibir.horaPrimera)}) y aún no recibes ningún cliente (0 de ${sinRecibir.totalHoy}). Marca asistencia o No Show.`,
-                ceroId,
-                true
-            );
-            return;
-        }
+        candidatos.push({
+            clave: "prep_sin_recibir",
+            cuerpo: `ya pasaron <strong>${sinRecibir.minutos} min</strong> desde tu primera cita (${escaparHtml(sinRecibir.horaPrimera)}) y aún no marcas recepción (0 de ${sinRecibir.totalHoy}). ¿Te ayudo a revisarlas?`
+        });
+    } else {
+        limpiarIgnorado("prep_sin_recibir");
     }
 
-    // 2. Cita puntual retrasada ≥ 20 min sin recibir
-    if (pendientesRetraso.length > 0) {
-        const primera = pendientesRetraso[0];
-        mostrarBurbuja(
-            `<strong>⏰ Folio ${escaparHtml(primera.cita.Folio)} (${escaparHtml(primera.cita.Hora)})</strong> lleva <strong>${primera.minutos} min</strong> sin marcar recepción. Confirma llegada o registra No Show.`,
-            `retraso_${primera.cita.Folio}`,
-            true
-        );
-        return;
+    if (retrasadas.length > 0) {
+        const primera = retrasadas[0];
+        candidatos.push({
+            clave: `prep_retraso_${primera.cita.Folio}`,
+            cuerpo: `el Folio <strong>${escaparHtml(primera.cita.Folio)} (${escaparHtml(primera.cita.Hora)})</strong> lleva <strong>${primera.minutos} min</strong> sin marcar llegada. Dale un ojo para confirmar o marcar No Show.`
+        });
     }
 
-    // 3. Cotizaciones de Refacciones esperando ≥ 20 min sin que el asesor las abra
     if (!res.esControlCitas && cotsSinVer.length > 0) {
         const masVieja = cotsSinVer[0];
-        const cotId = `cot_sin_ver_${fechaHoy}_${masVieja.cita.Folio}_${Math.floor(masVieja.minutos / 30)}`;
-        if (!leidos.includes(cotId)) {
-            mostrarBurbuja(
-                `<strong>🔧 Cotización sin revisar:</strong> tienes <strong>${cotsSinVer.length}</strong> presupuesto(s) de Refacciones sin abrir (Folio <strong>${escaparHtml(masVieja.cita.Folio)}</strong> lleva ${masVieja.minutos} min). Ábrelo para cotizar al cliente.`,
-                cotId,
-                true
-            );
-            return;
-        }
+        candidatos.push({
+            clave: `prep_cot_${masVieja.cita.Folio}`,
+            cuerpo: `tienes <strong>${cotsSinVer.length}</strong> presupuesto(s) de Refacciones listo(s) (Folio <strong>${escaparHtml(masVieja.cita.Folio)}</strong> · ${masVieja.minutos} min). ¡Ábrelo para presentar al cliente!`
+        });
     }
 
-    // 4. Órdenes abiertas con ≥ 3 días sin comentarios
     if (!res.esControlCitas && ordenesSinCom.total > 0) {
         const ej = ordenesSinCom.top[0];
-        const ordId = `ord_sin_com_${fechaHoy}_${ordenesSinCom.total}`;
-        if (!leidos.includes(ordId)) {
-            const detalleEj = ej ? ` (ej. <strong>${escaparHtml(ej.orden)}</strong> con ${ej.dias} días)` : "";
-            mostrarBurbuja(
-                `<strong>📋 Órdenes sin comentar:</strong> tienes <strong>${ordenesSinCom.total}</strong> orden(es) con ≥ 3 días sin comentario${detalleEj}. Entra a <strong>Órdenes</strong> y actualízalas.`,
-                ordId,
-                true
-            );
-            return;
-        }
+        const detalleEj = ej ? ` (ej. <strong>${escaparHtml(ej.orden)}</strong> con ${ej.dias} días)` : "";
+        candidatos.push({
+            clave: "prep_ord_sin_com",
+            cuerpo: `hay <strong>${ordenesSinCom.total}</strong> orden(es) con ≥ 3 días sin comentario${detalleEj}. Pásate un segundito a <strong>Órdenes</strong> para actualizarlas.`
+        });
+    } else {
+        limpiarIgnorado("prep_ord_sin_com");
     }
 
-    // 5. Sleeping Over sin bitácora (>24h) o No Show incompletos en Citas
     if (!res.esControlCitas && res.sleepingSinBitacora.length > 0) {
-        const slpId = `sleeping_pend_${fechaHoy}_${res.sleepingSinBitacora.length}`;
-        if (!leidos.includes(slpId)) {
-            mostrarBurbuja(
-                `<strong>🚗 Sleeping Over pendiente:</strong> tienes <strong>${res.sleepingSinBitacora.length}</strong> unidad(es) sin bitácora en más de 24 h. Documenta el seguimiento.`,
-                slpId,
-                true
-            );
-            return;
-        }
+        candidatos.push({
+            clave: "prep_sleeping",
+            cuerpo: `tienes <strong>${res.sleepingSinBitacora.length}</strong> unidad(es) en Sleeping Over sin bitácora hoy. Anotar su avance te ahorra llamadas al rato.`
+        });
+    } else {
+        limpiarIgnorado("prep_sleeping");
     }
 
     if (res.esControlCitas && res.noShowIncompletos.length > 0) {
-        const nsId = `noshow_incomp_${fechaHoy}_${res.noShowIncompletos.length}`;
-        if (!leidos.includes(nsId)) {
-            mostrarBurbuja(
-                `<strong>⚠ No Show por completar:</strong> hay <strong>${res.noShowIncompletos.length}</strong> fila(s) amarilla(s) sin motivo o reagendo. Complétalas para cerrar el KPI.`,
-                nsId,
-                true
-            );
-            return;
-        }
+        candidatos.push({
+            clave: "prep_noshow",
+            cuerpo: `quedan <strong>${res.noShowIncompletos.length}</strong> fila(s) amarilla(s) en No Show sin motivo o reagendo. Cuando puedas las cerramos juntos.`
+        });
+    } else {
+        limpiarIgnorado("prep_noshow");
+    }
+
+    const elegido = candidatos.find(c => (enfriamientoAlertas.get(c.clave) || 0) <= ahora);
+    if (elegido) {
+        const veces = obtenerConteoIgnorado(elegido.clave);
+        const { fase, modo } = calcularFasePorIgnorados(veces);
+        faseEnojoActual = fase;
+        const prefijo = obtenerPrefijoFase(fase, escaparHtml(cfgAsesor.nombreCorto));
+        const textoBtn = fase >= 3 ? "Ya voy, ya voy 😅" : (fase === 2 ? "Ahorita lo veo" : "✓ Va");
+        if (ui.btnLeido) ui.btnLeido.innerText = textoBtn;
+        mostrarBurbuja(`${prefijo}${elegido.cuerpo}`, elegido.clave, fase >= 2, true, modo, elegido.clave);
+        return;
+    }
+
+    if (candidatos.length === 0) {
+        faseEnojoActual = 0;
     }
 
     // Si todo está al corriente, ocultar burbuja y esconder a Lepa para no estorbar
-    if (ui.globo && !ui.globo.classList.contains("oculto")) {
+    if (ui.globo && !ui.globo.classList.contains("oculto") && alertaClaveActual) {
         ui.globo.classList.add("oculto");
         esconderLepaSuave();
     }
@@ -2075,6 +2044,7 @@ export function iniciarLepa(configAsesor) {
     intervaloAlertas = setInterval(() => {
         if (!document.hidden) evaluarAlertasOperativas(true);
     }, 120 * 1000);
+    programarSiguienteChiste();
     if (vidaLepa.paseosActivos) {
         programarSiguienteMensajeCasual();
         programarSiguienteAparicionVida();

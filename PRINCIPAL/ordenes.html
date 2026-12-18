@@ -28,6 +28,14 @@
                         <span class="action-content" data-content="Órdenes"></span>
                     </button>
 
+                    <button type="button" class="action" id="btnMensajesOrdenesDock">
+                        <span class="action-icon" style="position:relative;">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                            <span id="badgeMsgOrdenes" style="display:none; position:absolute; top:-5px; right:-6px; min-width:16px; height:16px; padding:0 4px; border-radius:999px; background:#b83227; color:#fff; font-size:10px; font-weight:800; align-items:center; justify-content:center;">0</span>
+                        </span>
+                        <span class="action-content" data-content="Mensajes"></span>
+                    </button>
+
                     <button type="button" class="action" id="btnConfigTabla">
                         <span class="action-icon">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -94,8 +102,11 @@
     </div>
 
     <script type="module">
+        import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-app.js";
+        import { getDatabase } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
         import { montarModuloOrdenes } from "../js/ordenes/tablero.js";
         import { TODAS_LAS_SECCIONES } from "../js/core/utils-ordenes.js";
+        import { iniciarMensajeriaArea, abrirBandejaAsesor } from "../js/lepa/mensajeria_taller.js";
 
         let sesion = null;
         try {
@@ -169,6 +180,44 @@
                 sincronizarPerfilFirebase: !vieneDePrepiking,
                 onPerfilActualizado: (cfgLive) => actualizarEncabezado(cfgLive.nombre, cfgLive.rol)
             });
+
+            // Mensajería flotante con voz para Refacciones, Garantías, Citas y Admin (nodo mensajes_lepa)
+            try {
+                const APP_MSG_NAME = "AppMensajeriaLepa";
+                const appMsg = getApps().find(a => a.name === APP_MSG_NAME) || initializeApp({
+                    apiKey: "AIzaSyA-x8ZZvJXAOK7Q18PVWPybmfPZ7xDBNHo",
+                    authDomain: "tablero-pruebas.firebaseapp.com",
+                    databaseURL: "https://tablero-pruebas-default-rtdb.firebaseio.com",
+                    projectId: "tablero-pruebas"
+                }, APP_MSG_NAME);
+                const dbMsg = getDatabase(appMsg);
+
+                const esGarantias = !esAdmin && !esRefacciones && !modoCitas && (secciones.includes("G") || String(sesion.rol || "").toLowerCase().includes("garant") || String(sesion.nombre || "").toLowerCase().includes("garant"));
+                const canalId = esRefacciones ? "refacciones:area"
+                    : (modoCitas ? "citas:control"
+                    : (esGarantias ? "garantias:area"
+                    : (esAdmin ? "taller:jefe" : `asesor:${String(sesion.clave || "usuario").toLowerCase()}`)));
+                const rolMsg = esRefacciones ? "refacciones"
+                    : (modoCitas ? "citas"
+                    : (esGarantias ? "garantias" : "asesor"));
+
+                document.getElementById("btnMensajesOrdenesDock")?.addEventListener("click", abrirBandejaAsesor);
+                iniciarMensajeriaArea({
+                    db: dbMsg,
+                    canalId,
+                    nombreVisible: `${sesion.nombre || sesion.clave} (${rolMsg.toUpperCase()})`,
+                    rol: rolMsg,
+                    flotante: true,
+                    onBadgeChange: (n) => {
+                        const b = document.getElementById("badgeMsgOrdenes");
+                        if (!b) return;
+                        b.textContent = String(n);
+                        b.style.display = n > 0 ? "inline-flex" : "none";
+                    }
+                });
+            } catch (errMsg) {
+                console.warn("Mensajería en Órdenes omitida:", errMsg);
+            }
         }
 
         const dockMenu = document.getElementById("dockMenu");

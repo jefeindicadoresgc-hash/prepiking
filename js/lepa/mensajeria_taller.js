@@ -1,45 +1,101 @@
 // ============================================================================
-// MENSAJERÍA OFICIAL DE LEPA — PREPIKING (ASESORES DE SERVICIO)
-// Conecta directamente con Progreso de Trabajo (Técnicos y Jefe/Asesor Técnico)
-// mediante el nodo compartido RTDB `mensajes_lepa`.
+// MENSAJERÍA OFICIAL DE LEPA — MULTI-ÁREA (CITAS/CRM ↔ ASESORES ↔ REFACCIONES ↔ GARANTÍAS ↔ TALLER)
+// Nodo compartido RTDB `mensajes_lepa` con limitToLast(60) para mínimo consumo Firebase.
+// Soporta aviso flotante no bloqueante con sonido + dictado por voz (es-MX).
 // ============================================================================
-import { ref, onValue, push, set, update } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
+import { ref, onValue, push, set, update, query, limitToLast } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
+import { generarSvgTortugaMini, normalizarPaletaTortuga } from "./lepa-avatar.js";
 
 const DESTINATARIOS = [
-    { id: "taller:jefe",    nombre: "Jefe de Taller · Asesor Técnico" },
-    { id: "taller:daniel",  nombre: "Daniel · Técnico" },
-    { id: "taller:jorge",   nombre: "Jorge · Técnico" },
-    { id: "taller:luis",    nombre: "Luis · Técnico" },
-    { id: "asesor:jared",   nombre: "Luis Jared · Asesor" },
-    { id: "asesor:eugenia", nombre: "Eugenia Narcia · Asesora" }
+    { id: "citas:control",    nombre: "Control de Citas · CRM",         grupo: "citas" },
+    { id: "asesor:jared",     nombre: "Luis Jared · Asesor",            grupo: "asesor" },
+    { id: "asesor:eugenia",   nombre: "Eugenia Narcia · Asesora",       grupo: "asesor" },
+    { id: "refacciones:area", nombre: "Refacciones",                    grupo: "refacciones" },
+    { id: "garantias:area",   nombre: "Garantías",                      grupo: "garantias" },
+    { id: "taller:jefe",      nombre: "Jefe de Taller · Asesor Técnico", grupo: "taller" },
+    { id: "taller:daniel",    nombre: "Daniel · Técnico",               grupo: "taller" },
+    { id: "taller:jorge",     nombre: "Jorge · Técnico",                grupo: "taller" },
+    { id: "taller:luis",      nombre: "Luis · Técnico",                 grupo: "taller" }
 ];
 
-const CHIPS_ENVIAR_ASESOR = [
-    "Cliente autorizó adicional",
-    "Cliente NO autorizó adicional",
-    "Cliente pregunta hora de entrega",
-    "Unidad con prioridad (cliente esperando)",
-    "Favor de confirmar avance"
-];
-
-const CHIPS_RESPUESTA_ASESOR = [
-    "Enterado, ya le cotizo al cliente",
-    "Autorizado, adelante con el trabajo",
-    "Voy a bahía en un momento",
-    "Le marco al cliente ahora mismo",
-    "Recibido, gracias"
-];
+const CHIPS_POR_ROL = {
+    citas: {
+        enviar: [
+            "¿Tienen disponible kit/refacción para esta unidad?",
+            "Cliente solicita cotización especial",
+            "¿Aplica garantía o campaña para este VIN?",
+            "Cliente confirmó asistencia / adelanta llegada",
+            "Favor de apoyar con estatus para avisar al cliente"
+        ],
+        responder: [
+            "Enterado, ya le aviso al cliente",
+            "Cita agendada / reagendada",
+            "Le marco al cliente ahora mismo",
+            "Recibido, gracias"
+        ]
+    },
+    refacciones: {
+        enviar: [
+            "Pieza disponible en almacén",
+            "Pieza en backorder, confirmo fecha estimada",
+            "Cotización lista y cargada en tablero",
+            "Necesito VIN completo para verificar existencia",
+            "Pieza llegó, lista para citar cliente"
+        ],
+        responder: [
+            "Sí hay existencia en almacén",
+            "En backorder, reviso fecha y confirmo",
+            "Ya quedó cargada la cotización",
+            "Recibido, lo reviso enseguida"
+        ]
+    },
+    garantias: {
+        enviar: [
+            "Aplica garantía, favor de citar a revisión",
+            "Se requiere diagnóstico y evidencia fotográfica",
+            "Garantía autorizada por planta",
+            "En espera de autorización de garantía",
+            "Favor de validar historial de mantenimientos"
+        ],
+        responder: [
+            "Enterado, ya valido la póliza",
+            "Sí procede en garantía",
+            "Requiere revisión física en taller primero",
+            "Recibido, gracias"
+        ]
+    },
+    asesor: {
+        enviar: [
+            "Cliente autorizó adicional",
+            "Cliente NO autorizó adicional",
+            "¿Tienen existencia de refacción para esta unidad?",
+            "¿Apoyo para confirmar si aplica garantía?",
+            "Cliente pregunta hora de entrega",
+            "Unidad con prioridad (cliente esperando)"
+        ],
+        responder: [
+            "Enterado, ya le cotizo al cliente",
+            "Autorizado, adelante con el trabajo",
+            "Le marco al cliente ahora mismo",
+            "Voy a bahía en un momento",
+            "Recibido, gracias"
+        ]
+    }
+};
 
 let dbRef = null;
 let miId = "";
 let miNombre = "";
+let miRol = "asesor"; // citas | asesor | refacciones | garantias
+let modoFlotante = true; // true = aviso flotante no bloqueante con sonido; false = bloqueante solo para Taller->Asesor
 let mensajesCache = [];
-let colaBloqueo = [];
+let colaPendientes = [];
 let mensajeActivo = null;
 let sonidoTocado = new Set();
 let contextoEnvio = null;
 let domMontado = false;
 let reconocimientoActivo = null;
+let badgeCallback = null;
 
 function esc(str) {
     return String(str ?? "")
@@ -56,6 +112,18 @@ function horaAhora() {
 
 function nombreDestino(id) {
     return DESTINATARIOS.find(d => d.id === id)?.nombre || id;
+}
+
+function paletaUsuarioActual() {
+    try {
+        return normalizarPaletaTortuga(localStorage.getItem("lepa_paleta_tortuga_v1") || "guao");
+    } catch {
+        return "guao";
+    }
+}
+
+function avatarLepaMsg(alerta = false) {
+    return generarSvgTortugaMini(alerta ? "atenta" : "saludar", paletaUsuarioActual());
 }
 
 function reproducirChime() {
@@ -80,32 +148,6 @@ function reproducirChime() {
     } catch { /* autoplay bloqueado */ }
 }
 
-function svgLepaMsg(alerta = true) {
-    const ink = "#3a2630";
-    const ojos = alerta
-        ? `<circle cx="45" cy="49" r="6.6" fill="#261921"/><circle cx="43" cy="46.8" r="2.3" fill="#fff"/>
-           <circle cx="75" cy="49" r="6.6" fill="#261921"/><circle cx="73" cy="46.8" r="2.3" fill="#fff"/>`
-        : `<path d="M39 50 Q45 43.5 51 50" stroke="#261921" stroke-width="3" stroke-linecap="round" fill="none"/>
-           <path d="M69 50 Q75 43.5 81 50" stroke="#261921" stroke-width="3" stroke-linecap="round" fill="none"/>`;
-    const badge = alerta
-        ? `<circle cx="98" cy="20" r="11" fill="#b83227" stroke="#fff" stroke-width="2"/><text x="98" y="25" text-anchor="middle" font-size="14" font-weight="900" fill="#fff">!</text>`
-        : `<circle cx="98" cy="20" r="11" fill="#256d47" stroke="#fff" stroke-width="2"/><text x="98" y="25" text-anchor="middle" font-size="13" font-weight="900" fill="#fff">✓</text>`;
-    return `
-        <svg viewBox="6 8 108 80" width="64" height="48" aria-hidden="true">
-            <path d="M29 36 C15 24, 10 31, 22 41" fill="#ff5c8d" stroke="${ink}" stroke-width="2.3" stroke-linejoin="round"/>
-            <path d="M25 46 C8 42, 7 52, 23 53" fill="#ff5c8d" stroke="${ink}" stroke-width="2.3" stroke-linejoin="round"/>
-            <path d="M91 36 C105 24, 110 31, 98 41" fill="#ff5c8d" stroke="${ink}" stroke-width="2.3" stroke-linejoin="round"/>
-            <path d="M95 46 C112 42, 113 52, 97 53" fill="#ff5c8d" stroke="${ink}" stroke-width="2.3" stroke-linejoin="round"/>
-            <ellipse cx="60" cy="49" rx="35" ry="29" fill="#ffd2e0" stroke="${ink}" stroke-width="2.6"/>
-            <ellipse cx="34" cy="56" rx="5.5" ry="3.2" fill="#ff7aa8" opacity="0.72"/>
-            <ellipse cx="86" cy="56" rx="5.5" ry="3.2" fill="#ff7aa8" opacity="0.72"/>
-            ${ojos}
-            <path d="M53 58 Q60 64 67 58" stroke="${ink}" stroke-width="2.4" stroke-linecap="round" fill="none"/>
-            ${badge}
-        </svg>
-    `;
-}
-
 function detenerDictado() {
     if (reconocimientoActivo) {
         try { reconocimientoActivo.stop(); } catch { /* noop */ }
@@ -113,7 +155,8 @@ function detenerDictado() {
     }
     document.querySelectorAll(".lp-btn-voz").forEach(b => {
         b.classList.remove("escuchando");
-        b.querySelector(".voz-lbl").textContent = "Dictar por voz";
+        const lbl = b.querySelector(".voz-lbl");
+        if (lbl) lbl.textContent = "Dictar por voz";
     });
 }
 
@@ -134,7 +177,8 @@ function toggleVoz(textarea, btn, estadoEl) {
     const base = textarea.value.trim();
     reconocimientoActivo = rec;
     btn.classList.add("escuchando");
-    btn.querySelector(".voz-lbl").textContent = "Escuchando...";
+    const lbl = btn.querySelector(".voz-lbl");
+    if (lbl) lbl.textContent = "Escuchando...";
     if (estadoEl) estadoEl.textContent = "Habla claro cerca del micrófono...";
 
     rec.onresult = (e) => {
@@ -150,60 +194,159 @@ function toggleVoz(textarea, btn, estadoEl) {
     try { rec.start(); } catch { detenerDictado(); }
 }
 
+function inyectarEstilosBase() {
+    if (document.getElementById("lp-msg-unified-css")) return;
+    const st = document.createElement("style");
+    st.id = "lp-msg-unified-css";
+    st.textContent = `
+        .lp-msg-overlay { display:none; position:fixed; inset:0; align-items:center; justify-content:center; padding:16px; z-index:12000; background:rgba(35,31,28,0.52); backdrop-filter:blur(4px); }
+        .lp-msg-overlay.abierto { display:flex; }
+        .lp-msg-card { width:100%; max-width:540px; max-height:90vh; overflow-y:auto; background:#f8f6f1; color:#231f1c; border:1px solid rgba(84,74,63,0.22); border-radius:18px; padding:20px; box-shadow:0 22px 52px rgba(24,24,24,0.24); font-family:inherit; }
+        .lp-msg-head { display:flex; justify-content:space-between; align-items:center; gap:12px; padding-bottom:10px; margin-bottom:12px; border-bottom:1px solid rgba(84,74,63,0.16); }
+        .lp-label { display:block; font-size:11px; font-weight:700; letter-spacing:0.4px; text-transform:uppercase; color:#6e655c; margin:8px 0 5px 0; }
+        .lp-select, .lp-textarea { width:100%; padding:10px 12px; border-radius:12px; border:1px solid rgba(84,74,63,0.22); background:#ffffff; color:#231f1c; font-family:inherit; font-size:13px; outline:none; }
+        .lp-select:focus, .lp-textarea:focus { border-color:#231f1c; }
+        .lp-voz-row { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:10px 0 6px 0; }
+        .lp-btn-voz { border:1px solid #bae6fd; background:#e0f2fe; color:#0369a1; border-radius:999px; padding:5px 12px; font-size:12px; font-weight:700; cursor:pointer; }
+        .lp-btn-voz.escuchando { background:#722227; border-color:#722227; color:#ffffff; }
+        .lp-chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+        .lp-chip { border:1px solid rgba(84,74,63,0.2); background:#ffffff; color:#231f1c; border-radius:999px; padding:4px 10px; font-size:11.5px; font-weight:600; cursor:pointer; }
+        .lp-chip:hover { background:#231f1c; color:#f7f5f0; }
+        .lp-voz-est { min-height:16px; margin-top:4px; font-size:11.5px; font-weight:600; color:#6e655c; }
+        .lp-btn-dark { background:#231f1c; color:#f7f5f0; border:1px solid #231f1c; border-radius:999px; padding:8px 16px; font-size:12px; font-weight:700; cursor:pointer; }
+        .lp-btn-light { background:#ffffff; color:#231f1c; border:1px solid rgba(84,74,63,0.25); border-radius:999px; padding:8px 15px; font-size:12px; font-weight:600; cursor:pointer; }
+        .lp-bandeja-lista { display:flex; flex-direction:column; gap:8px; max-height:360px; overflow-y:auto; }
+        .lp-bandeja-it { padding:10px 12px; border-radius:12px; background:#ffffff; border:1px solid rgba(84,74,63,0.16); border-left:4px solid #231f1c; }
+        .lp-bandeja-it.propio { border-left-color:#547a53; }
+        .lp-bandeja-it.recibido { border-left-color:#0369a1; }
+
+        /* Aviso Flotante NO bloqueante con sonido */
+        .lp-float-card {
+            display:none;
+            position:fixed;
+            right:18px;
+            bottom:18px;
+            width:min(390px, calc(100vw - 28px));
+            max-height:82vh;
+            overflow-y:auto;
+            background:#fcfbf8;
+            color:#231f1c;
+            border:2px solid #231f1c;
+            border-top:5px solid #c98a1c;
+            border-radius:18px;
+            padding:15px 16px;
+            box-shadow:0 20px 48px rgba(24,24,24,0.28);
+            z-index:22000;
+            flex-direction:column;
+            gap:10px;
+            animation: lpFloatIn 0.28s cubic-bezier(0.22, 1.2, 0.36, 1);
+        }
+        .lp-float-card.abierto { display:flex; }
+        .lp-float-tag { display:inline-block; font-size:10px; font-weight:800; letter-spacing:0.5px; padding:2px 8px; border-radius:999px; background:#c98a1c; color:#ffffff; }
+        .lp-float-veh { padding:7px 10px; border-radius:10px; background:#f2efe8; font-size:12px; border:1px solid rgba(84,74,63,0.14); }
+        .lp-float-texto { padding:11px 12px; border-radius:12px; background:#fff9eb; border:1px solid #e6c675; font-size:13.5px; font-weight:700; line-height:1.42; }
+        .lp-float-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+        .lp-float-min { background:none; border:none; font-size:15px; cursor:pointer; color:#6e655c; padding:2px 6px; }
+        @keyframes lpFloatIn { 0% { opacity:0; transform:translateY(18px) scale(0.96); } 100% { opacity:1; transform:translateY(0) scale(1); } }
+    `;
+    document.head.appendChild(st);
+}
+
+function chipsDelRol() {
+    return CHIPS_POR_ROL[miRol] || CHIPS_POR_ROL.asesor;
+}
+
 function montarDom() {
     if (domMontado) return;
     domMontado = true;
+    inyectarEstilosBase();
 
+    const chips = chipsDelRol();
     const root = document.createElement("div");
     root.id = "lepaMensajeriaAsesorRoot";
     root.innerHTML = `
-        <!-- Modal Enviar Mensaje a Taller -->
+        <!-- Modal Enviar Mensaje -->
         <div id="modalLepaAsesorEnviar" class="lp-msg-overlay">
             <div class="lp-msg-card">
                 <div class="lp-msg-head">
                     <div style="display:flex; align-items:center; gap:10px;">
-                        <span>${svgLepaMsg(false)}</span>
+                        <span id="lpEnvAvatar">${avatarLepaMsg(false)}</span>
                         <div>
-                            <h3 style="margin:0; font-size:1.15rem;">Mensaje Oficial a Taller</h3>
-                            <div id="lpAsesorEnvCtx" style="font-size:0.78rem; color:var(--texto-secundario);"></div>
+                            <h3 style="margin:0; font-size:1.08rem;">Mensaje Rápido · Lepa</h3>
+                            <div id="lpAsesorEnvCtx" style="font-size:0.76rem; color:#6e655c;"></div>
                         </div>
                     </div>
                     <button type="button" id="lpCerrarEnv" style="background:none; border:none; font-size:1rem; cursor:pointer;">✕</button>
                 </div>
 
                 <form id="lpFormEnviar" autocomplete="off">
-                    <label class="portal-etiqueta" for="lpEnvDestino">Enviar a</label>
-                    <select id="lpEnvDestino" class="portal-campo"></select>
+                    <label class="lp-label" for="lpEnvDestino">Enviar a</label>
+                    <select id="lpEnvDestino" class="lp-select"></select>
 
-                    <label class="portal-etiqueta">Mensajes rápidos</label>
+                    <label class="lp-label">Mensajes rápidos</label>
                     <div class="lp-chips" id="lpEnvChips">
-                        ${CHIPS_ENVIAR_ASESOR.map(c => `<button type="button" class="lp-chip" data-lp-env="${esc(c)}">${esc(c)}</button>`).join("")}
+                        ${chips.enviar.map(c => `<button type="button" class="lp-chip" data-lp-env="${esc(c)}">${esc(c)}</button>`).join("")}
                     </div>
 
                     <div class="lp-voz-row">
-                        <label class="portal-etiqueta" for="lpEnvTexto" style="margin:0;">Mensaje *</label>
+                        <label class="lp-label" for="lpEnvTexto" style="margin:0;">Mensaje *</label>
                         <button type="button" class="lp-btn-voz" id="lpBtnVozEnv">🎤 <span class="voz-lbl">Dictar por voz</span></button>
                     </div>
-                    <textarea id="lpEnvTexto" class="lp-textarea" rows="3" placeholder="Escribe o dicta tu aviso oficial para el técnico o Jefe de Taller..."></textarea>
+                    <textarea id="lpEnvTexto" class="lp-textarea" rows="3" placeholder="Escribe o dicta tu mensaje con el micrófono..."></textarea>
                     <div id="lpEnvEstado" class="lp-voz-est"></div>
 
                     <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
-                        <button type="button" class="btn-pildora" id="lpCancelEnv">Cancelar</button>
-                        <button type="submit" class="btn-oscuro" id="lpSubmitEnv">Enviar Aviso Oficial</button>
+                        <button type="button" class="lp-btn-light" id="lpCancelEnv">Cancelar</button>
+                        <button type="submit" class="lp-btn-dark" id="lpSubmitEnv">Enviar Mensaje</button>
                     </div>
                 </form>
             </div>
         </div>
 
-        <!-- Ventana Central Bloqueante (Mensajes desde Taller) -->
+        <!-- Aviso Flotante NO bloqueante con sonido (Citas, CRM, Refacciones, Garantías y respuestas) -->
+        <div id="lpFloatAviso" class="lp-float-card" role="status" aria-live="polite">
+            <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px;">
+                <div style="display:flex; align-items:center; gap:9px;">
+                    <span id="lpFloatAvatar">${avatarLepaMsg(true)}</span>
+                    <div>
+                        <span class="lp-float-tag" id="lpFloatCola">MENSAJE LEPA</span>
+                        <div id="lpFloatTitulo" style="font-size:14px; font-weight:800; margin-top:2px;">Mensaje nuevo</div>
+                        <div id="lpFloatMeta" style="font-size:11px; color:#6e655c;"></div>
+                    </div>
+                </div>
+                <button type="button" class="lp-float-min" id="lpFloatMin" title="Ocultar por ahora (queda en Bandeja)">✕</button>
+            </div>
+
+            <div id="lpFloatVeh" class="lp-float-veh oculto"></div>
+            <div id="lpFloatTexto" class="lp-float-texto"></div>
+
+            <div>
+                <div class="lp-voz-row" style="margin-top:2px;">
+                    <span class="lp-label" style="margin:0;">Responder (opcional)</span>
+                    <button type="button" class="lp-btn-voz" id="lpBtnVozFloat">🎤 <span class="voz-lbl">Dictar por voz</span></button>
+                </div>
+                <div class="lp-chips" id="lpFloatChips">
+                    ${chips.responder.map(c => `<button type="button" class="lp-chip" data-lp-resp="${esc(c)}">${esc(c)}</button>`).join("")}
+                </div>
+                <textarea id="lpFloatResp" class="lp-textarea" rows="2" placeholder="Escribe o dicta tu respuesta rápida..."></textarea>
+                <div id="lpFloatEst" class="lp-voz-est"></div>
+            </div>
+
+            <div class="lp-float-actions">
+                <button type="button" class="lp-btn-light" id="lpBtnFloatEnterado">✓ Enterado</button>
+                <button type="button" class="lp-btn-dark" id="lpBtnFloatResponder">Responder</button>
+            </div>
+        </div>
+
+        <!-- Ventana Central Bloqueante (conservada para avisos urgentes Taller -> Asesor) -->
         <div id="modalLepaAsesorBloqueo" class="lp-bloq-overlay" role="alertdialog" aria-modal="true">
             <div class="lp-bloq-card">
                 <div class="lp-bloq-head">
-                    <span>${svgLepaMsg(true)}</span>
+                    <span id="lpBloqAvatar">${avatarLepaMsg(true)}</span>
                     <div style="flex:1;">
                         <span class="lp-bloq-tag" id="lpBloqCola">MENSAJE OFICIAL DE LEPA · TALLER</span>
-                        <h2 id="lpBloqTitulo" style="margin:4px 0 0 0; font-size:1.3rem;">Mensaje del Taller</h2>
-                        <div id="lpBloqMeta" style="font-size:0.76rem; color:var(--texto-secundario);"></div>
+                        <h2 id="lpBloqTitulo" style="margin:4px 0 0 0; font-size:1.25rem;">Mensaje del Taller</h2>
+                        <div id="lpBloqMeta" style="font-size:0.76rem; color:#6e655c;"></div>
                     </div>
                 </div>
 
@@ -212,19 +355,19 @@ function montarDom() {
 
                 <div>
                     <div class="lp-voz-row">
-                        <span class="portal-etiqueta" style="margin:0;">Responder al Técnico / Taller (opcional)</span>
+                        <span class="lp-label" style="margin:0;">Responder (opcional)</span>
                         <button type="button" class="lp-btn-voz" id="lpBtnVozResp">🎤 <span class="voz-lbl">Dictar por voz</span></button>
                     </div>
                     <div class="lp-chips" id="lpBloqChips">
-                        ${CHIPS_RESPUESTA_ASESOR.map(c => `<button type="button" class="lp-chip" data-lp-resp="${esc(c)}">${esc(c)}</button>`).join("")}
+                        ${chips.responder.map(c => `<button type="button" class="lp-chip" data-lp-resp="${esc(c)}">${esc(c)}</button>`).join("")}
                     </div>
                     <textarea id="lpBloqResp" class="lp-textarea" rows="2" placeholder="Escribe o dicta una respuesta..."></textarea>
                     <div id="lpBloqEst" class="lp-voz-est"></div>
                 </div>
 
                 <div class="lp-bloq-actions">
-                    <button type="button" class="btn-pildora" id="lpBtnEnterado" style="height:44px; width:100%;">✓ Enterado / Atendido</button>
-                    <button type="button" class="btn-oscuro" id="lpBtnResponder" style="height:44px; width:100%;">Enviar Respuesta y Cerrar</button>
+                    <button type="button" class="lp-btn-light" id="lpBtnEnterado" style="height:42px; width:100%;">✓ Enterado / Atendido</button>
+                    <button type="button" class="lp-btn-dark" id="lpBtnResponder" style="height:42px; width:100%;">Enviar Respuesta y Cerrar</button>
                 </div>
             </div>
         </div>
@@ -233,39 +376,20 @@ function montarDom() {
         <div id="modalLepaAsesorBandeja" class="lp-msg-overlay">
             <div class="lp-msg-card">
                 <div class="lp-msg-head">
-                    <div>
-                        <h3 style="margin:0; font-size:1.15rem;">Mensajería Oficial con Taller</h3>
-                        <div style="font-size:0.76rem; color:var(--texto-secundario);">Avisos y respuestas en vivo con Técnicos y Jefe de Taller</div>
+                    <div style="display:flex; align-items:center; gap:9px;">
+                        <span id="lpBandAvatar">${avatarLepaMsg(false)}</span>
+                        <div>
+                            <h3 style="margin:0; font-size:1.1rem;">Bandeja de Mensajes · Lepa</h3>
+                            <div style="font-size:0.75rem; color:#6e655c;">Citas · Asesores · Refacciones · Garantías · Taller</div>
+                        </div>
                     </div>
                     <button type="button" id="lpCerrarBandeja" style="background:none; border:none; font-size:1rem; cursor:pointer;">✕</button>
                 </div>
                 <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
-                    <button type="button" class="btn-oscuro" id="lpNuevoDesdeBandeja">+ Nuevo Mensaje a Taller</button>
-                    <button type="button" class="btn-pildora" id="lpAbrirGuiaBtn">¿Cómo funciona?</button>
+                    <button type="button" class="lp-btn-dark" id="lpNuevoDesdeBandeja">+ Nuevo Mensaje</button>
+                    <button type="button" class="lp-btn-light" id="lpVerPendientesBtn" style="display:none;">Ver aviso pendiente</button>
                 </div>
                 <div id="lpBandejaLista" class="lp-bandeja-lista"></div>
-            </div>
-        </div>
-
-        <!-- Guía Fase de Prueba por Lepa -->
-        <div id="modalLepaAsesorGuia" class="lp-msg-overlay">
-            <div class="lp-msg-card">
-                <div class="lp-msg-head">
-                    <div style="display:flex; align-items:center; gap:10px;">
-                        <span>${svgLepaMsg(false)}</span>
-                        <div>
-                            <h3 style="margin:0; font-size:1.15rem;">¡Nuevo! Mensajería Oficial de Lepa</h3>
-                            <div style="font-size:0.76rem; color:var(--texto-secundario);">Fase de prueba · Conexión directa Prepiking ↔ Taller</div>
-                        </div>
-                    </div>
-                    <button type="button" id="lpCerrarGuia" style="background:none; border:none; font-size:1rem; cursor:pointer;">✕</button>
-                </div>
-                <div class="lp-guia-lista">
-                    <div class="lp-guia-it"><strong>1. Avisos directos desde Taller:</strong> Cuando un técnico o el Jefe de Taller necesite cotización o autorización de un carro tuyo, te saldrá una ventana grande al centro con aviso sonoro hasta que lo atiendas.</div>
-                    <div class="lp-guia-it"><strong>2. Escríbeles desde cualquier fila:</strong> Usa el botón 💬 junto a <em>Entregar</em> en Prepiking o Sleeping Over (o el icono de Mensajes en tu barra izquierda) para avisar directo al técnico del carro o al Asesor Técnico.</div>
-                    <div class="lp-guia-it"><strong>3. Respuestas rápidas y Dictado por Voz:</strong> Contesta en un clic con chips rápidos o dicta con el micrófono 🎤. Al técnico le llegará tu respuesta al instante en su pantalla.</div>
-                </div>
-                <button type="button" class="btn-oscuro" id="lpGuiaOk" style="width:100%; margin-top:14px;">¡Entendido!</button>
             </div>
         </div>
     `;
@@ -291,7 +415,7 @@ function montarDom() {
         const para = document.getElementById("lpEnvDestino").value;
         const texto = document.getElementById("lpEnvTexto").value.trim();
         const est = document.getElementById("lpEnvEstado");
-        if (!para || !texto) { est.textContent = "Selecciona destinatario y escribe tu mensaje."; return; }
+        if (!para || !texto) { est.textContent = "Selecciona destinatario y escribe o dicta tu mensaje."; return; }
         const btn = document.getElementById("lpSubmitEnv");
         btn.disabled = true;
         try {
@@ -305,6 +429,22 @@ function montarDom() {
         }
     });
 
+    // Eventos aviso flotante
+    document.getElementById("lpFloatChips").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-lp-resp]");
+        if (b) document.getElementById("lpFloatResp").value = b.dataset.lpResp;
+    });
+    document.getElementById("lpBtnVozFloat").addEventListener("click", (e) => {
+        toggleVoz(document.getElementById("lpFloatResp"), e.currentTarget, document.getElementById("lpFloatEst"));
+    });
+    document.getElementById("lpBtnFloatEnterado").addEventListener("click", () => atenderActivo(false, true));
+    document.getElementById("lpBtnFloatResponder").addEventListener("click", () => atenderActivo(true, true));
+    document.getElementById("lpFloatMin").addEventListener("click", () => {
+        detenerDictado();
+        document.getElementById("lpFloatAviso").classList.remove("abierto");
+    });
+
+    // Eventos ventana bloqueante (Taller -> Asesor)
     document.getElementById("lpBloqChips").addEventListener("click", (e) => {
         const b = e.target.closest("[data-lp-resp]");
         if (b) document.getElementById("lpBloqResp").value = b.dataset.lpResp;
@@ -312,20 +452,17 @@ function montarDom() {
     document.getElementById("lpBtnVozResp").addEventListener("click", (e) => {
         toggleVoz(document.getElementById("lpBloqResp"), e.currentTarget, document.getElementById("lpBloqEst"));
     });
-    document.getElementById("lpBtnEnterado").addEventListener("click", () => atenderActivo(false));
-    document.getElementById("lpBtnResponder").addEventListener("click", () => atenderActivo(true));
+    document.getElementById("lpBtnEnterado").addEventListener("click", () => atenderActivo(false, false));
+    document.getElementById("lpBtnResponder").addEventListener("click", () => atenderActivo(true, false));
 
+    // Bandeja
     const cerrarBand = () => document.getElementById("modalLepaAsesorBandeja").classList.remove("abierto");
     document.getElementById("lpCerrarBandeja").addEventListener("click", cerrarBand);
     document.getElementById("lpNuevoDesdeBandeja").addEventListener("click", () => { cerrarBand(); abrirModalMensajeAsesor(null); });
-    document.getElementById("lpAbrirGuiaBtn").addEventListener("click", () => { cerrarBand(); abrirGuiaAsesor(true); });
-
-    const cerrarGuia = () => {
-        document.getElementById("modalLepaAsesorGuia").classList.remove("abierto");
-        try { localStorage.setItem(`lepa_guia_asesor_v1_${miId}`, "1"); } catch { /* noop */ }
-    };
-    document.getElementById("lpCerrarGuia").addEventListener("click", cerrarGuia);
-    document.getElementById("lpGuiaOk").addEventListener("click", cerrarGuia);
+    document.getElementById("lpVerPendientesBtn").addEventListener("click", () => {
+        cerrarBand();
+        mostrarSiguientePendiente(true);
+    });
 }
 
 async function enviarMensaje({ para, texto, cita = null, esRespuestaDe = "" }) {
@@ -336,9 +473,9 @@ async function enviarMensaje({ para, texto, cita = null, esRespuestaDe = "" }) {
         deNombre: miNombre,
         para,
         paraNombre: nombreDestino(para),
-        folio: String(cita?.Folio || cita?.folio || ""),
-        vehiculo: String(cita?.Vehiculo || cita?.vehiculo || ""),
-        placas: String(cita?.Placas || cita?.placas || ""),
+        folio: String(cita?.Folio || cita?.folio || cita?.orden || ""),
+        vehiculo: String(cita?.Vehiculo || cita?.vehiculo || cita?.auto || ""),
+        placas: String(cita?.Placas || cita?.placas || cita?.vin || ""),
         cliente: String(cita?.Cliente || cita?.cliente || ""),
         texto,
         esRespuestaDe,
@@ -350,56 +487,95 @@ async function enviarMensaje({ para, texto, cita = null, esRespuestaDe = "" }) {
     });
 }
 
-function mostrarSiguienteBloqueo() {
-    const ov = document.getElementById("modalLepaAsesorBloqueo");
-    if (!ov) return;
-    if (colaBloqueo.length === 0) {
+function mostrarSiguientePendiente(forzarMostrar = false) {
+    const ovBloq = document.getElementById("modalLepaAsesorBloqueo");
+    const cardFloat = document.getElementById("lpFloatAviso");
+    if (!ovBloq || !cardFloat) return;
+
+    if (colaPendientes.length === 0) {
         mensajeActivo = null;
         detenerDictado();
-        ov.classList.remove("abierto");
+        ovBloq.classList.remove("abierto");
+        cardFloat.classList.remove("abierto");
         return;
     }
-    const msg = colaBloqueo[0];
+
+    const msg = colaPendientes[0];
+    const esNuevo = !sonidoTocado.has(msg.id);
     mensajeActivo = msg;
 
-    document.getElementById("lpBloqCola").textContent = colaBloqueo.length > 1
-        ? `MENSAJE OFICIAL DE LEPA (${colaBloqueo.length} PENDIENTES) · TALLER`
-        : "MENSAJE OFICIAL DE LEPA · TALLER";
-    document.getElementById("lpBloqTitulo").textContent = msg.esRespuestaDe
-        ? `Respuesta de ${msg.deNombre || msg.de}`
-        : `Aviso de ${msg.deNombre || msg.de}`;
-    document.getElementById("lpBloqMeta").textContent = `Enviado a las ${msg.hora || "-"}`;
+    // Si es un aviso de Taller hacia Asesor y modoFlotante está en false -> bloqueante; todo lo demás -> flotante no bloqueante
+    const usarBloqueante = !modoFlotante && String(msg.de || "").startsWith("taller:");
 
-    const veh = document.getElementById("lpBloqVehiculo");
-    if (msg.vehiculo || msg.placas || msg.folio) {
-        veh.classList.remove("oculto");
-        veh.innerHTML = `<strong>${esc(msg.vehiculo || "Unidad")}</strong> ${msg.placas ? `· <strong>${esc(msg.placas)}</strong>` : ""} ${msg.folio ? `· Folio ${esc(msg.folio)}` : ""} ${msg.cliente ? `· ${esc(msg.cliente)}` : ""}`;
+    const infoVeh = [
+        msg.vehiculo ? `<strong>${esc(msg.vehiculo)}</strong>` : "",
+        msg.placas ? `<strong>${esc(msg.placas)}</strong>` : "",
+        msg.folio ? `Folio/Orden ${esc(msg.folio)}` : "",
+        msg.cliente ? esc(msg.cliente) : ""
+    ].filter(Boolean).join(" · ");
+
+    if (usarBloqueante) {
+        cardFloat.classList.remove("abierto");
+        document.getElementById("lpBloqAvatar").innerHTML = avatarLepaMsg(true);
+        document.getElementById("lpBloqCola").textContent = colaPendientes.length > 1
+            ? `MENSAJE OFICIAL DE LEPA (${colaPendientes.length} PENDIENTES) · TALLER`
+            : "MENSAJE OFICIAL DE LEPA · TALLER";
+        document.getElementById("lpBloqTitulo").textContent = msg.esRespuestaDe
+            ? `Respuesta de ${msg.deNombre || msg.de}`
+            : `Aviso de ${msg.deNombre || msg.de}`;
+        document.getElementById("lpBloqMeta").textContent = `Enviado a las ${msg.hora || "-"}`;
+
+        const veh = document.getElementById("lpBloqVehiculo");
+        veh.classList.toggle("oculto", !infoVeh);
+        if (infoVeh) veh.innerHTML = infoVeh;
+
+        document.getElementById("lpBloqTexto").textContent = msg.texto || "";
+        document.getElementById("lpBloqResp").value = "";
+        document.getElementById("lpBloqEst").textContent = "";
+        ovBloq.classList.add("abierto");
     } else {
-        veh.classList.add("oculto");
+        ovBloq.classList.remove("abierto");
+        if (!esNuevo && !forzarMostrar && !cardFloat.classList.contains("abierto")) return;
+        document.getElementById("lpFloatAvatar").innerHTML = avatarLepaMsg(true);
+        document.getElementById("lpFloatCola").textContent = colaPendientes.length > 1
+            ? `MENSAJE LEPA (1 DE ${colaPendientes.length})`
+            : "MENSAJE LEPA";
+        document.getElementById("lpFloatTitulo").textContent = msg.esRespuestaDe
+            ? `Respuesta de ${msg.deNombre || msg.de}`
+            : `De: ${msg.deNombre || msg.de}`;
+        document.getElementById("lpFloatMeta").textContent = `Recibido a las ${msg.hora || "-"}`;
+
+        const veh = document.getElementById("lpFloatVeh");
+        veh.classList.toggle("oculto", !infoVeh);
+        if (infoVeh) veh.innerHTML = infoVeh;
+
+        document.getElementById("lpFloatTexto").textContent = msg.texto || "";
+        document.getElementById("lpFloatResp").value = "";
+        document.getElementById("lpFloatEst").textContent = "";
+        cardFloat.classList.add("abierto");
     }
 
-    document.getElementById("lpBloqTexto").textContent = msg.texto || "";
-    document.getElementById("lpBloqResp").value = "";
-    document.getElementById("lpBloqEst").textContent = "";
-    ov.classList.add("abierto");
-
-    if (!sonidoTocado.has(msg.id)) {
+    if (esNuevo) {
         sonidoTocado.add(msg.id);
         reproducirChime();
     }
 }
 
-async function atenderActivo(conRespuesta) {
+async function atenderActivo(conRespuesta, desdeFlotante) {
     if (!mensajeActivo || !dbRef) return;
     detenerDictado();
     const msg = mensajeActivo;
-    const resp = document.getElementById("lpBloqResp").value.trim();
+    const taId = desdeFlotante ? "lpFloatResp" : "lpBloqResp";
+    const estId = desdeFlotante ? "lpFloatEst" : "lpBloqEst";
+    const b1 = document.getElementById(desdeFlotante ? "lpBtnFloatEnterado" : "lpBtnEnterado");
+    const b2 = document.getElementById(desdeFlotante ? "lpBtnFloatResponder" : "lpBtnResponder");
+
+    const resp = document.getElementById(taId).value.trim();
     if (conRespuesta && !resp) {
-        document.getElementById("lpBloqEst").textContent = "Escribe o dicta tu respuesta (o presiona Enterado).";
+        document.getElementById(estId).textContent = "Escribe o dicta tu respuesta (o presiona Enterado).";
         return;
     }
-    const b1 = document.getElementById("lpBtnEnterado");
-    const b2 = document.getElementById("lpBtnResponder");
+
     b1.disabled = true; b2.disabled = true;
     try {
         await update(ref(dbRef, `mensajes_lepa/${msg.id}`), {
@@ -416,11 +592,11 @@ async function atenderActivo(conRespuesta) {
                 esRespuestaDe: msg.id
             });
         }
-        colaBloqueo = colaBloqueo.filter(m => m.id !== msg.id);
-        mostrarSiguienteBloqueo();
+        colaPendientes = colaPendientes.filter(m => m.id !== msg.id);
+        mostrarSiguientePendiente(true);
     } catch (err) {
         console.error(err);
-        document.getElementById("lpBloqEst").textContent = "Error al guardar. Reintenta.";
+        document.getElementById(estId).textContent = "Error al guardar. Reintenta.";
     } finally {
         b1.disabled = false; b2.disabled = false;
     }
@@ -428,15 +604,24 @@ async function atenderActivo(conRespuesta) {
 
 function renderBandeja() {
     const cont = document.getElementById("lpBandejaLista");
+    const btnPend = document.getElementById("lpVerPendientesBtn");
     if (!cont) return;
+
+    if (btnPend) {
+        btnPend.style.display = colaPendientes.length > 0 ? "inline-block" : "none";
+        btnPend.textContent = `🔔 Ver pendiente (${colaPendientes.length})`;
+    }
+
     const mios = mensajesCache
         .filter(m => m.de === miId || m.para === miId)
         .sort((a, b) => (b.ts || 0) - (a.ts || 0))
-        .slice(0, 35);
+        .slice(0, 40);
+
     if (mios.length === 0) {
-        cont.innerHTML = `<div style="padding:18px; text-align:center; color:var(--texto-secundario); font-size:0.82rem;">Sin mensajes oficiales con Taller hoy.</div>`;
+        cont.innerHTML = `<div style="padding:18px; text-align:center; color:#6e655c; font-size:0.82rem;">Sin mensajes recientes todavía.</div>`;
         return;
     }
+
     cont.innerHTML = mios.map(m => {
         const propio = m.de === miId;
         const est = m.estado === "atendido"
@@ -446,32 +631,57 @@ function renderBandeja() {
             <div class="lp-bandeja-it ${propio ? "propio" : "recibido"}">
                 <div style="display:flex; justify-content:space-between; font-size:0.78rem;">
                     <span>${propio ? `Para: <strong>${esc(m.paraNombre || m.para)}</strong>` : `De: <strong>${esc(m.deNombre || m.de)}</strong>`}</span>
-                    <span style="color:var(--texto-secundario);">${esc(m.hora || "")}</span>
+                    <span style="color:#6e655c;">${esc(m.hora || "")}</span>
                 </div>
-                ${(m.vehiculo || m.placas) ? `<div style="font-size:0.74rem; color:var(--texto-secundario);">${esc(m.vehiculo)} · ${esc(m.placas)}</div>` : ""}
+                ${(m.vehiculo || m.placas || m.cliente) ? `<div style="font-size:0.74rem; color:#6e655c;">${esc([m.cliente, m.vehiculo, m.placas].filter(Boolean).join(" · "))}</div>` : ""}
                 <div style="font-size:0.84rem; font-weight:600; margin-top:4px;">${esc(m.texto)}</div>
-                <div style="font-size:0.72rem; margin-top:4px; color:${m.estado === "atendido" ? "var(--color-ok)" : "#9a6309"}; font-weight:700;">${esc(est)}</div>
+                <div style="font-size:0.72rem; margin-top:4px; color:${m.estado === "atendido" ? "#365235" : "#9a6309"}; font-weight:700;">${esc(est)}</div>
             </div>
         `;
     }).join("");
 }
 
-export function abrirModalMensajeAsesor(cita = null) {
+export function abrirModalMensajeAsesor(cita = null, destinoSugerido = "") {
     montarDom();
     contextoEnvio = cita;
+    const av = document.getElementById("lpEnvAvatar");
+    if (av) av.innerHTML = avatarLepaMsg(false);
+
     const sel = document.getElementById("lpEnvDestino");
     const opts = DESTINATARIOS.filter(d => d.id !== miId);
     sel.innerHTML = opts.map(d => `<option value="${d.id}">${esc(d.nombre)}</option>`).join("");
 
-    if (cita) {
+    if (destinoSugerido && opts.some(o => o.id === destinoSugerido)) {
+        sel.value = destinoSugerido;
+    } else if (cita) {
         const tec = String(cita.tecnico || "").trim().toLowerCase();
-        const destTec = tec ? `taller:${tec}` : "taller:jefe";
-        sel.value = opts.some(o => o.id === destTec) ? destTec : "taller:jefe";
-        document.getElementById("lpAsesorEnvCtx").textContent =
-            `${cita.Vehiculo || "Unidad"} · ${cita.Placas || "S/P"} · Folio ${cita.Folio || "-"}`;
+        const ase = String(cita.Asesor || cita.asesor || "").toUpperCase();
+        if (miRol === "citas") {
+            if (ase.includes("JARED")) sel.value = "asesor:jared";
+            else if (ase.includes("EUGENIA")) sel.value = "asesor:eugenia";
+            else sel.value = "refacciones:area";
+        } else if (tec && opts.some(o => o.id === `taller:${tec}`)) {
+            sel.value = `taller:${tec}`;
+        } else {
+            sel.value = opts[0]?.id || "";
+        }
     } else {
-        sel.value = "taller:jefe";
-        document.getElementById("lpAsesorEnvCtx").textContent = "Aviso directo con ventana emergente en Taller.";
+        const defaultPorRol = {
+            citas: "refacciones:area",
+            refacciones: "citas:control",
+            garantias: "citas:control",
+            asesor: "taller:jefe"
+        };
+        const def = defaultPorRol[miRol];
+        sel.value = opts.some(o => o.id === def) ? def : (opts[0]?.id || "");
+    }
+
+    const ctxEl = document.getElementById("lpAsesorEnvCtx");
+    if (cita) {
+        const partes = [cita.Cliente || cita.cliente, cita.Vehiculo || cita.auto, cita.Placas || cita.vin, cita.Folio || cita.orden].filter(Boolean);
+        ctxEl.textContent = partes.join(" · ");
+    } else {
+        ctxEl.textContent = "Aviso flotante con sonido · Dictado por voz disponible.";
     }
 
     document.getElementById("lpEnvTexto").value = "";
@@ -481,42 +691,63 @@ export function abrirModalMensajeAsesor(cita = null) {
 
 export function abrirBandejaAsesor() {
     montarDom();
+    const av = document.getElementById("lpBandAvatar");
+    if (av) av.innerHTML = avatarLepaMsg(false);
     renderBandeja();
     document.getElementById("modalLepaAsesorBandeja").classList.add("abierto");
 }
 
-export function abrirGuiaAsesor(forzar = false) {
-    montarDom();
-    if (!forzar) {
-        try { if (localStorage.getItem(`lepa_guia_asesor_v1_${miId}`) === "1") return; } catch { /* noop */ }
-    }
-    document.getElementById("modalLepaAsesorGuia").classList.add("abierto");
-}
+export function abrirGuiaAsesor() { /* guía silenciosa para no interrumpir */ }
 
-export function iniciarMensajeriaAsesor({ db, asesorId, asesorNombre }) {
+// API unificada para Citas, CRM, Refacciones, Garantías y Asesores
+export function iniciarMensajeriaArea({ db, canalId, nombreVisible, rol = "citas", flotante = true, onBadgeChange = null }) {
     dbRef = db;
-    miId = `asesor:${String(asesorId || "").toLowerCase()}`;
-    miNombre = `${asesorNombre} (Asesor)`;
-    montarDom();
+    miId = canalId;
+    miNombre = nombreVisible;
+    miRol = rol;
+    modoFlotante = Boolean(flotante);
+    badgeCallback = typeof onBadgeChange === "function" ? onBadgeChange : null;
 
-    onValue(ref(dbRef, "mensajes_lepa"), (snap) => {
+    // Si ya estaba montado con otro rol, refrescar chips
+    if (domMontado) {
+        const chips = chipsDelRol();
+        const envC = document.getElementById("lpEnvChips");
+        const fltC = document.getElementById("lpFloatChips");
+        if (envC) envC.innerHTML = chips.enviar.map(c => `<button type="button" class="lp-chip" data-lp-env="${esc(c)}">${esc(c)}</button>`).join("");
+        if (fltC) fltC.innerHTML = chips.responder.map(c => `<button type="button" class="lp-chip" data-lp-resp="${esc(c)}">${esc(c)}</button>`).join("");
+    } else {
+        montarDom();
+    }
+
+    // Bajo consumo RTDB: solo los últimos 60 mensajes
+    const qMensajes = query(ref(dbRef, "mensajes_lepa"), limitToLast(60));
+    onValue(qMensajes, (snap) => {
         const raw = snap.val() || {};
         mensajesCache = Object.entries(raw)
             .map(([k, v]) => (v ? { ...v, id: v.id || k } : null))
             .filter(Boolean);
 
         const limite = Date.now() - 48 * 3600 * 1000;
-        colaBloqueo = mensajesCache
+        colaPendientes = mensajesCache
             .filter(m => m.para === miId && m.estado === "pendiente" && (m.ts || Date.now()) >= limite)
             .sort((a, b) => (a.ts || 0) - (b.ts || 0));
 
-        mostrarSiguienteBloqueo();
+        if (badgeCallback) badgeCallback(colaPendientes.length);
+        mostrarSiguientePendiente(false);
+
         if (document.getElementById("modalLepaAsesorBandeja")?.classList.contains("abierto")) {
             renderBandeja();
         }
-    }, (err) => console.error("Error escuchando mensajes_lepa en Prepiking:", err));
+    }, (err) => console.error("Error escuchando mensajes_lepa:", err));
+}
 
-    setTimeout(() => {
-        if (colaBloqueo.length === 0) abrirGuiaAsesor(false);
-    }, 3000);
+// Compatibilidad 100% con motor_asesor.js
+export function iniciarMensajeriaAsesor({ db, asesorId, asesorNombre }) {
+    iniciarMensajeriaArea({
+        db,
+        canalId: `asesor:${String(asesorId || "").toLowerCase()}`,
+        nombreVisible: `${asesorNombre} (Asesor)`,
+        rol: "asesor",
+        flotante: false
+    });
 }

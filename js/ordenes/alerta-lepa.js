@@ -1,21 +1,9 @@
-// Alertas Lepa ligeras en Control de Órdenes (sin animaciones pesadas)
+// Alertas Lepa ligeras en Control de Órdenes (Tortuga con anteojos, sin animaciones pesadas)
 import { dbOrdenes, ref, update } from "../core/firebase-ordenes.js";
 import { escaparHtml } from "../core/utils-ordenes.js";
+import { generarSvgTortugaMini } from "../lepa/lepa-avatar.js";
 
-const SVG_LEPA_MINI = `
-    <svg viewBox="0 0 64 64" width="36" height="36" aria-hidden="true">
-        <path d="M12 24 C4 20 3 13 9 14 C13 15 16 20 17 24 Z" fill="#ff5c8d"/>
-        <path d="M52 24 C60 20 61 13 55 14 C51 15 48 20 47 24 Z" fill="#ff5c8d"/>
-        <path d="M11 33 C4 32 4 26 10 27 C14 27 16 30 17 33 Z" fill="#db396c"/>
-        <path d="M53 33 C60 32 60 26 54 27 C50 27 48 30 47 33 Z" fill="#db396c"/>
-        <ellipse cx="32" cy="34" rx="20" ry="17" fill="#ffd2e0" stroke="#f5acc4" stroke-width="2"/>
-        <circle cx="24" cy="32" r="2.7" fill="#181818"/>
-        <circle cx="40" cy="32" r="2.7" fill="#181818"/>
-        <circle cx="19" cy="36" r="3" fill="#ff7aa8" opacity="0.7"/>
-        <circle cx="45" cy="36" r="3" fill="#ff7aa8" opacity="0.7"/>
-        <path d="M27 40 Q32 37 37 40" fill="none" stroke="#181818" stroke-width="2" stroke-linecap="round"/>
-    </svg>
-`;
+const SVG_LEPA_MINI = generarSvgTortugaMini("molesta", "olivo");
 
 export function renderizarAlertaLepaAdmin(alertasMap) {
     const pendientes = Object.entries(alertasMap || {})

@@ -62,6 +62,7 @@
             "YCR":  { destino: "PRINCIPAL/asesor.html?u=jared", registrarActividad: true },
             "YCR0": { destino: "PRINCIPAL/asesor.html?u=eugenia", registrarActividad: true },
             "YCE":  { destino: "PRINCIPAL/citas.html", registrarActividad: true },
+            "CRM":  { destino: "CRM/index.html", registrarActividad: false, esCrm: true },
             "0520": { destino: "https://jefeindicadoresgc-hash.github.io/main/", registrarActividad: false }
         };
 
@@ -132,6 +133,9 @@
                         registrarAccesoOrdenes(claveUpper),
                         new Promise(r => setTimeout(r, 900))
                     ]);
+                }
+                if (directo.esCrm) {
+                    sessionStorage.setItem("crm_from_prepiking", "PORTAL");
                 }
                 window.location.href = directo.destino;
                 return;
