@@ -28,7 +28,7 @@ export function guardarNotaOrden({ orden, campo, valor, secKey, cfg, onRechazo }
         .catch(err => alert("Error al guardar nota: " + err.message));
 }
 
-export function actualizarEstatusPieza({ orden, nuevoEstatus, permitido, cfg }) {
+export function actualizarEstatusPieza({ orden, nuevoEstatus, permitido, cfg, observacionActual = "" }) {
     const ordenLimpia = String(orden || "").trim().toUpperCase();
     if (!cfg.esAdmin && !permitido) {
         mostrarToast("Sin permisos para cambiar el estatus en esta sección.");
@@ -36,13 +36,16 @@ export function actualizarEstatusPieza({ orden, nuevoEstatus, permitido, cfg }) 
     }
 
     const ahoraStr = fechaModStr();
+    const obsExistente = String(observacionActual || "").trim();
     const updates = {};
     updates[`notas/${ordenLimpia}/estatus_pieza`] = nuevoEstatus;
     updates[`notas/${ordenLimpia}/fecha`] = ahoraStr;
     updates[`notas/${ordenLimpia}/modificado_por`] = cfg.nombre;
 
     if (nuevoEstatus === ESTATUS_PIEZA.EN_PEDIDO) {
-        updates[`notas/${ordenLimpia}/observaciones`] = "PEDIDO";
+        if (!obsExistente) {
+            updates[`notas/${ordenLimpia}/observaciones`] = "PEDIDO";
+        }
         updates[`notas/${ordenLimpia}/fecha_pedido`] = ahoraStr;
         updates[`notas/${ordenLimpia}/pedido_por`] = cfg.nombre;
         updates[`ordenes_citadas_activas/${ordenLimpia}`] = null;

@@ -748,11 +748,15 @@ export function montarModuloOrdenes(contenedor, configInicial = {}) {
     elDashboard.addEventListener("change", (e) => {
         const selEst = e.target.closest(".ord-sel-estatus");
         if (selEst) {
+            const ordKey = String(selEst.dataset.orden || "").trim().toUpperCase();
+            const inpObsFila = selEst.closest("tr")?.querySelector('.ord-cell-input[data-campo="observaciones"]');
+            const obsActual = (inpObsFila?.value ?? notasActuales[ordKey]?.observaciones ?? "").trim();
             actualizarEstatusPieza({
                 orden: selEst.dataset.orden,
                 nuevoEstatus: selEst.value,
                 permitido: puedePonerEnPedido(selEst.dataset.sec),
-                cfg
+                cfg,
+                observacionActual: obsActual
             });
             return;
         }
